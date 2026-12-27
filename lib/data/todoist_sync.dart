@@ -19,7 +19,7 @@ class TodoistSync {
       headers: {'Authorization': 'Bearer ${workspace.token}'},
       body: {
         'sync_token': '*',
-        'resource_types': '["items"]',
+        'resource_types': '["items","projects","labels"]',
         'commands': jsonEncode(commands),
       },
     );
@@ -39,9 +39,114 @@ class TodoistSync {
     workspace.refresh();
     try {
       final initial = await _request([]);
+      final projectIds = <String, String>{};
+      final projectUpdates = <Map<String, dynamic>>[];
+      for (final raw in initial['projects'] as List? ?? []) {
+        final project = raw as Map<String, dynamic>;
+        if (project['is_deleted'] == true) continue;
+        final remoteId = project['id'] as String;
+        final name = project['name'] as String;
+        final existing =
+            workspace.projects
+                .where((p) => p['todoistId'] == remoteId)
+                .firstOrNull ??
+            workspace.projects
+                .where((p) => p['todoistId'] == null && p['name'] == name)
+                .firstOrNull;
+        final id = existing?['id'] as String? ?? workspace.newId();
+        final localRename =
+            existing != null &&
+            existing['todoistName'] == name &&
+            existing['name'] != name;
+        if (localRename) {
+          projectUpdates.add({
+            'type': 'project_update',
+            'uuid': workspace.newId(),
+            'args': {'id': remoteId, 'name': existing['name']},
+          });
+        }
+        projectIds[remoteId] = id;
+        await workspace.saveProject({
+          ...?existing,
+          'id': id,
+          'name': localRename ? existing['name'] : name,
+          'todoistName': name,
+          'todoistId': remoteId,
+          if (existing?['color'] == null) 'color': 'A3BE8C',
+        });
+      }
+      if (projectUpdates.isNotEmpty) {
+        await _request(projectUpdates);
+        for (final update in projectUpdates) {
+          final args = update['args'] as Map<String, dynamic>;
+          final project = workspace.projects.firstWhere(
+            (p) => p['todoistId'] == args['id'],
+          );
+          await workspace.saveProject({
+            ...project,
+            'todoistName': args['name'],
+          });
+        }
+      }
+      for (final raw in initial['labels'] as List? ?? []) {
+        final label = raw as Map<String, dynamic>;
+        final name = label['name'] as String?;
+        if (label['is_deleted'] != true &&
+            name != null &&
+            !workspace.labels.contains(name)) {
+          workspace.labels.add(name);
+        }
+      }
+      await workspace.saveSettings();
+      final localProjects = <String, String>{
+        for (final entry in projectIds.entries) entry.value: entry.key,
+      };
+      final newProjects = workspace.projects
+          .where((p) => p['todoistId'] == null)
+          .toList();
+      if (newProjects.isNotEmpty) {
+        final temps = {
+          for (final project in newProjects)
+            project['id'] as String: workspace.newId(),
+        };
+        final response = await _request([
+          for (final project in newProjects)
+            {
+              'type': 'project_add',
+              'temp_id': temps[project['id']],
+              'uuid': workspace.newId(),
+              'args': {'name': project['name']},
+            },
+        ]);
+        final mapping = response['temp_id_mapping'] as Map? ?? {};
+        for (final project in newProjects) {
+          final remoteId = mapping[temps[project['id']]] as String?;
+          if (remoteId == null) continue;
+          final localId = project['id'] as String;
+          localProjects[localId] = remoteId;
+          projectIds[remoteId] = localId;
+          await workspace.saveProject({
+            ...project,
+            'todoistId': remoteId,
+            'todoistName': project['name'],
+          });
+        }
+      }
       final remote = {
         for (final item in (initial['items'] as List? ?? []))
           (item as Map<String, dynamic>)['id'] as String: item,
+      };
+      final taskIds = <String, String>{
+        for (final task in workspace.tasks)
+          if (task.todoistId != null) task.todoistId!: task.id,
+      };
+      for (final id in remote.keys) {
+        taskIds.putIfAbsent(id, workspace.newId);
+      }
+      Map<String, dynamic> relations(Map<String, dynamic> item) => {
+        'projectId': projectIds[item['project_id']],
+        'parentId': taskIds[item['parent_id']],
+        'labels': List<String>.from(item['labels'] as List? ?? []),
       };
       final metadata = {
         for (final m in await workspace.repository.read('syncmeta'))
@@ -68,11 +173,16 @@ class TodoistSync {
       }
       final additions = <String, Task>{};
       final pushed = <String, Task>{};
-      for (final task in List<Task>.of(workspace.tasks)) {
+      final newTaskIds = {
+        for (final task in workspace.tasks)
+          if (task.todoistId == null && !task.done) task.id: workspace.newId(),
+      };
+      final orderedTasks = nestTasks(workspace.tasks).map((entry) => entry.$1);
+      for (final task in orderedTasks) {
         final rid = task.todoistId;
         if (rid == null) {
           if (task.done) continue;
-          final temp = workspace.newId();
+          final temp = newTaskIds[task.id]!;
           additions[temp] = task;
           commands.add({
             'type': 'item_add',
@@ -80,6 +190,16 @@ class TodoistSync {
             'uuid': workspace.newId(),
             'args': {
               'content': task.title,
+              if (localProjects[task.projectId] != null)
+                'project_id': localProjects[task.projectId],
+              if (task.parentId != null)
+                'parent_id':
+                    newTaskIds[task.parentId] ??
+                    workspace.tasks
+                        .where((t) => t.id == task.parentId)
+                        .firstOrNull
+                        ?.todoistId,
+              'labels': task.labels,
               if (task.scheduled != null)
                 'due': {'date': dateText(task.scheduled!)},
             },
@@ -99,7 +219,12 @@ class TodoistSync {
         // Compare both sides against the last successful exchange before choosing a winner.
         if (remoteChanged &&
             (!localChanged || remoteTime.isAfter(task.updated))) {
-          await _pull(task, item!, remoteTime);
+          await _pull(task, item!, remoteTime, relations(item));
+        } else if (!localChanged && item != null) {
+          final updated = Task.fromJson({...task.toJson(), ...relations(item)});
+          if (jsonEncode(updated.toJson()) != jsonEncode(task.toJson())) {
+            await workspace.putTask(updated);
+          }
         } else if (localChanged) {
           commands.add({
             'type': 'item_update',
@@ -107,6 +232,7 @@ class TodoistSync {
             'args': {
               'id': rid,
               'content': task.title,
+              'labels': task.labels,
               'due': task.scheduled == null
                   ? null
                   : {'date': dateText(task.scheduled!)},
@@ -128,7 +254,10 @@ class TodoistSync {
         }
         final item = entry.value;
         final t = Task(
-          id: workspace.newId(),
+          id: taskIds[entry.key]!,
+          projectId: projectIds[item['project_id']],
+          parentId: taskIds[item['parent_id']],
+          labels: List<String>.from(item['labels'] as List? ?? []),
           title: item['content'] as String,
           todoistId: entry.key,
           updated:
@@ -186,15 +315,20 @@ class TodoistSync {
     }
   }
 
-  Future<void> _pull(Task task, Map<String, dynamic> item, DateTime updated) =>
-      workspace.putTask(
-        Task.fromJson({
-          ...task.toJson(),
-          'title': item['content'],
-          'scheduled': (item['due'] as Map?)?['date'],
-          'deadline': (item['deadline'] as Map?)?['date'],
-          'done': item['checked'] as bool? ?? false,
-          'updated': updated.toIso8601String(),
-        }),
-      );
+  Future<void> _pull(
+    Task task,
+    Map<String, dynamic> item,
+    DateTime updated,
+    Map<String, dynamic> relations,
+  ) => workspace.putTask(
+    Task.fromJson({
+      ...task.toJson(),
+      ...relations,
+      'title': item['content'],
+      'scheduled': (item['due'] as Map?)?['date'],
+      'deadline': (item['deadline'] as Map?)?['date'],
+      'done': item['checked'] as bool? ?? false,
+      'updated': updated.toIso8601String(),
+    }),
+  );
 }

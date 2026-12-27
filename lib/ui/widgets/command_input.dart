@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
 
 import '../../models/task.dart';
+import '../../models/task_capture.dart';
 import '../../models/theme.dart';
 import '../../state/workspace.dart';
+import 'terminal_pane.dart';
 
 class CommandInput extends StatefulWidget {
   final WorkspaceController workspace;
@@ -13,7 +15,6 @@ class CommandInput extends StatefulWidget {
 
 class _CommandInputState extends State<CommandInput> {
   final controller = TextEditingController();
-  String? priorityId, projectId;
   DateTime? date;
   String query = '';
   String mode = '';
@@ -45,7 +46,7 @@ class _CommandInputState extends State<CommandInput> {
     });
   }
 
-  void pick(String marker, String name, {String? priority, String? project}) {
+  void pick(String marker, String name) {
     final match = RegExp(r'([!#])([^!#\s]*)$').firstMatch(controller.text);
     if (match == null) return;
     controller.text =
@@ -54,19 +55,17 @@ class _CommandInputState extends State<CommandInput> {
       offset: controller.text.length,
     );
     setState(() {
-      priorityId = priority ?? priorityId;
-      projectId = project ?? projectId;
       mode = '';
     });
   }
 
   Future<void> submit() async {
-    var title = controller.text.trim();
-    final priority = widget.workspace.priority(priorityId);
-    if (priority != null) title = title.replaceAll('!${priority.name}', ' ');
-    final project = widget.workspace.projectName(projectId);
-    if (project.isNotEmpty) title = title.replaceAll('#$project', ' ');
-    title = title.replaceAll(RegExp(r'(?:^|\s)[!#]\S+'), ' ').trim();
+    final capture = TaskCapture.parse(
+      controller.text,
+      widget.workspace.priorities,
+      widget.workspace.projects,
+    );
+    var title = capture.title;
     if (date != null) {
       title = title
           .replaceFirst(
@@ -81,9 +80,10 @@ class _CommandInputState extends State<CommandInput> {
     if (title.isEmpty) return;
     await widget.workspace.addTask(
       title,
-      priorityId: priorityId,
+      priorityId: capture.priorityId,
+      minutes: capture.minutes,
       projectId:
-          projectId ??
+          capture.projectId ??
           (widget.workspace.selected.startsWith('project:')
               ? widget.workspace.selected.substring(8)
               : null),
@@ -94,8 +94,6 @@ class _CommandInputState extends State<CommandInput> {
     if (!mounted) return;
     controller.clear();
     setState(() {
-      priorityId = null;
-      projectId = null;
       date = null;
       mode = '';
     });
@@ -107,38 +105,38 @@ class _CommandInputState extends State<CommandInput> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Container(
-          decoration: BoxDecoration(
+        TerminalOutline(
+          color: c['border'],
+          child: ColoredBox(
             color: c['canvas'],
-            border: Border.all(color: c['border']),
-          ),
-          child: Row(
-            children: [
-              Padding(
-                padding: const EdgeInsets.all(12),
-                child: Text(
-                  '+',
-                  style: TextStyle(color: c['accent'], fontSize: 20),
-                ),
-              ),
-              Expanded(
-                child: TextField(
-                  controller: controller,
-                  onChanged: changed,
-                  onSubmitted: (_) => submit(),
-                  decoration: const InputDecoration(
-                    border: InputBorder.none,
-                    isDense: true,
-                    hintText: 'Capture a task...  ! priority  # project',
+            child: Row(
+              children: [
+                Padding(
+                  padding: const EdgeInsets.all(12),
+                  child: Text(
+                    '+',
+                    style: TextStyle(color: c['accent'], fontSize: 20),
                   ),
                 ),
-              ),
-              IconButton(
-                tooltip: 'Add task',
-                onPressed: submit,
-                icon: Icon(Icons.keyboard_return, color: c['muted']),
-              ),
-            ],
+                Expanded(
+                  child: TextField(
+                    controller: controller,
+                    onChanged: changed,
+                    onSubmitted: (_) => submit(),
+                    decoration: const InputDecoration(
+                      border: InputBorder.none,
+                      isDense: true,
+                      hintText: 'Capture a task...  ! priority  # project',
+                    ),
+                  ),
+                ),
+                IconButton(
+                  tooltip: 'Add task',
+                  onPressed: submit,
+                  icon: Icon(Icons.keyboard_return, color: c['muted']),
+                ),
+              ],
+            ),
           ),
         ),
         if (mode == '!')
@@ -148,7 +146,7 @@ class _CommandInputState extends State<CommandInput> {
             ListTile(
               dense: true,
               title: Text('! ${p.name}'),
-              onTap: () => pick('!', p.name, priority: p.id),
+              onTap: () => pick('!', p.name),
             ),
         if (mode == '#')
           for (final p in widget.workspace.projects.where(
@@ -159,8 +157,7 @@ class _CommandInputState extends State<CommandInput> {
             ListTile(
               dense: true,
               title: Text('# ${p['name']}'),
-              onTap: () =>
-                  pick('#', p['name'] as String, project: p['id'] as String),
+              onTap: () => pick('#', p['name'] as String),
             ),
       ],
     );

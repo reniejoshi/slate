@@ -41,15 +41,6 @@ class TaskView extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
-            'WORKSPACE / ${title.toUpperCase()}',
-            style: TextStyle(
-              color: c['muted'],
-              fontSize: 11,
-              letterSpacing: 1.3,
-            ),
-          ),
-          const SizedBox(height: 10),
-          Text(
             title,
             style: TextStyle(
               fontSize: 34,
@@ -57,16 +48,51 @@ class TaskView extends StatelessWidget {
               color: c['text'],
             ),
           ),
-          const SizedBox(height: 6),
-          Text(
-            name == 'Today'
-                ? 'Your focus for ${dateText(DateTime.now())}'
-                : name == 'Inbox'
-                ? 'Capture now. Organize when you’re ready.'
-                : 'Your task workspace',
-            style: TextStyle(color: c['muted'], fontSize: 13),
-          ),
           const SizedBox(height: 24),
+          if (workspace.selectedTasks.isNotEmpty)
+            Wrap(
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                Text('${workspace.selectedTasks.length} selected'),
+                TextButton(
+                  onPressed: () async {
+                    final id = await showDialog<String>(
+                      context: context,
+                      builder: (context) => SimpleDialog(
+                        title: const Text('Assign milestone'),
+                        children: [
+                          SimpleDialogOption(
+                            onPressed: () => Navigator.pop(context, ''),
+                            child: const Text('No milestone'),
+                          ),
+                          for (final m in workspace.milestones.where(
+                            (m) => m['closed'] != true,
+                          ))
+                            SimpleDialogOption(
+                              onPressed: () =>
+                                  Navigator.pop(context, m['id'] as String),
+                              child: Text(m['name'] as String),
+                            ),
+                        ],
+                      ),
+                    );
+                    if (id != null) {
+                      await workspace.assignSelectedMilestone(
+                        id.isEmpty ? null : id,
+                      );
+                    }
+                  },
+                  child: const Text('Assign milestone'),
+                ),
+                TextButton(
+                  onPressed: () {
+                    workspace.selectedTasks.clear();
+                    workspace.refresh();
+                  },
+                  child: const Text('Clear'),
+                ),
+              ],
+            ),
           LayoutBuilder(
             builder: (context, box) => Row(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -86,7 +112,7 @@ class TaskView extends StatelessWidget {
                         )
                       else
                         TerminalPane(
-                          title: '[1] ${title.toUpperCase()}',
+                          title: title.toUpperCase(),
                           trailing: Text(
                             '${tasks.length} TASKS',
                             style: TextStyle(color: c['muted'], fontSize: 10),
@@ -130,7 +156,8 @@ class TaskView extends StatelessWidget {
                                         .toList(),
                                   ),
                               const SizedBox(height: 16),
-                              CommandInput(workspace: workspace),
+                              if (!name.startsWith('milestone:'))
+                                CommandInput(workspace: workspace),
                               TextButton(
                                 onPressed: workspace.toggleCompleted,
                                 child: Text(
@@ -150,7 +177,7 @@ class TaskView extends StatelessWidget {
                   const SizedBox(
                     width: 156,
                     child: TerminalPane(
-                      title: '[2] TIME',
+                      title: 'TIME',
                       padding: EdgeInsets.all(12),
                       child: DailyTimebar(),
                     ),
@@ -214,8 +241,16 @@ class _TaskSection extends StatelessWidget {
         style: TextStyle(fontSize: 11, color: context.slate['muted']),
       ),
       children: [
-        for (final t in tasks)
-          TaskRow(task: t, workspace: workspace, timer: timer, action: action),
+        for (final entry in nestTasks(tasks))
+          Padding(
+            padding: EdgeInsets.only(left: 18.0 * entry.$2),
+            child: TaskRow(
+              task: entry.$1,
+              workspace: workspace,
+              timer: timer,
+              action: action,
+            ),
+          ),
       ],
     ),
   );

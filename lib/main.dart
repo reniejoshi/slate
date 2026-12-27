@@ -3,6 +3,8 @@ import 'ui/widgets/project_toolbar.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import 'ui/widgets/project_actions.dart';
+
 import 'data/database.dart';
 import 'data/repository.dart';
 import 'models/task.dart';
@@ -119,7 +121,12 @@ class _PlannerShellState extends State<PlannerShell> {
               child: Row(
                 children: [
                   if (w.sidebar)
-                    WorkspaceSidebar(workspace: w, addProject: addProject),
+                    WorkspaceSidebar(
+                      workspace: w,
+                      addProject: addProject,
+                      editProject: (project) =>
+                          showProjectActions(context, w, project),
+                    ),
                   Expanded(
                     child: Column(
                       children: [
@@ -164,10 +171,7 @@ class _PlannerShellState extends State<PlannerShell> {
 
   final focus = FocusNode();
   Future<void> addProject() async {
-    final name = await askText(context, 'Project name');
-    if (name != null && name.isNotEmpty) {
-      await w.addEntity('project', {'name': name});
-    }
+    await showProjectActions(context, w);
   }
 
   Future<void> palette({required bool commands}) async {
@@ -396,9 +400,6 @@ class _TopBar extends StatelessWidget {
     return Container(
       height: 54,
       padding: const EdgeInsets.symmetric(horizontal: 18),
-      decoration: BoxDecoration(
-        border: Border(bottom: BorderSide(color: c['border'])),
-      ),
       child: Row(
         children: [
           if (!workspace.sidebar)
@@ -406,12 +407,6 @@ class _TopBar extends StatelessWidget {
               onPressed: workspace.toggleSidebar,
               icon: const Icon(Icons.menu, size: 18),
             ),
-          Text('slate /', style: TextStyle(color: c['muted'], fontSize: 12)),
-          const SizedBox(width: 8),
-          Text(
-            workspace.selected.split(':').first.toLowerCase(),
-            style: TextStyle(color: c['accent'], fontSize: 12),
-          ),
           const Spacer(),
           InkWell(
             onTap: onPalette,
@@ -442,14 +437,11 @@ class _StatusBar extends StatelessWidget {
       builder: (context, _) => Container(
         height: 30,
         padding: const EdgeInsets.symmetric(horizontal: 14),
-        decoration: BoxDecoration(
-          color: c['surface'],
-          border: Border(top: BorderSide(color: c['border'])),
-        ),
+        color: c['surface'],
         child: Row(
           children: [
             Text(
-              '~/slate/${workspace.selected.split(':').first.toLowerCase()}',
+              'slate/workspace/${workspace.selected.split(':').first.toLowerCase()}',
               style: TextStyle(color: c['accent'], fontSize: 11),
             ),
             const SizedBox(width: 16),

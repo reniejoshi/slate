@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 
-import '../../models/theme.dart';
 import '../../state/workspace.dart';
 import '../widgets/terminal_pane.dart';
 import 'preferences.dart';
@@ -16,18 +15,12 @@ class _MilestonesViewState extends State<MilestonesView> {
   bool closed = false;
   @override
   Widget build(BuildContext context) {
-    final c = context.slate;
     final w = widget.workspace;
     return SingleChildScrollView(
       padding: const EdgeInsets.all(24),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text(
-            'WORKSPACE / MILESTONES',
-            style: TextStyle(color: c['muted'], fontSize: 11),
-          ),
-          const SizedBox(height: 10),
           const Text('Milestones', style: TextStyle(fontSize: 34)),
           const SizedBox(height: 20),
           Row(

@@ -17,6 +17,7 @@ class WorkspaceController extends ChangeNotifier {
   final milestones = <Map<String, dynamic>>[];
   final labels = <String>[];
   final views = <Map<String, dynamic>>[];
+  final selectedTasks = <String>{};
   Map<String, int> colors = Map.of(defaultColors);
   String token = '';
   String syncState = 'LOCAL';
@@ -80,9 +81,25 @@ class WorkspaceController extends ChangeNotifier {
       '';
   void navigate(String name) {
     selected = name;
+    selectedTasks.clear();
     showCompleted = false;
     layout = 'List';
     group = 'None';
+    notifyListeners();
+  }
+
+  void toggleTaskSelection(String id) {
+    if (!selectedTasks.add(id)) selectedTasks.remove(id);
+    notifyListeners();
+  }
+
+  Future<void> assignSelectedMilestone(String? id) async {
+    for (final task in List<Task>.of(tasks)) {
+      if (selectedTasks.contains(task.id)) {
+        await edit(task, {'milestoneId': id});
+      }
+    }
+    selectedTasks.clear();
     notifyListeners();
   }
 
@@ -112,6 +129,7 @@ class WorkspaceController extends ChangeNotifier {
     String? projectId,
     DateTime? scheduled,
     String? priorityId,
+    int minutes = 30,
   }) => putTask(
     Task(
       id: newId(),
@@ -120,6 +138,7 @@ class WorkspaceController extends ChangeNotifier {
       projectId: projectId,
       scheduled: scheduled,
       priorityId: priorityId,
+      minutes: minutes,
     ),
   );
   Future<void> edit(Task task, Map<String, dynamic> fields) =>
@@ -180,6 +199,34 @@ class WorkspaceController extends ChangeNotifier {
     notifyListeners();
   }
 
+  Future<void> saveProject(Map<String, dynamic> project) async {
+    final id = project['id'] as String;
+    await repository.save('project', id, project);
+    final index = projects.indexWhere((p) => p['id'] == id);
+    if (index < 0) {
+      projects.add(project);
+    } else {
+      projects[index] = project;
+    }
+    notifyListeners();
+  }
+
+  Future<void> deleteProject(String id) async {
+    for (final task in List<Task>.of(tasks)) {
+      if (task.projectId == id) await edit(task, {'projectId': null});
+    }
+    for (final view in List<Map<String, dynamic>>.of(views)) {
+      if (view['projectId'] == id) {
+        await repository.remove(view['id'] as String);
+        views.remove(view);
+      }
+    }
+    await repository.remove(id);
+    projects.removeWhere((p) => p['id'] == id);
+    if (selected == 'project:$id') navigate('Inbox');
+    notifyListeners();
+  }
+
   Future<void> saveSettings() async {
     await repository.save('settings', 'settings', {
       'id': 'settings',
@@ -204,7 +251,9 @@ class WorkspaceController extends ChangeNotifier {
     final result = tasks.where((t) {
       if (t.done && !showCompleted) return false;
       if (selected == 'Inbox') {
-        return t.projectId == null && t.scheduled == null;
+        return t.projectId == null &&
+            t.scheduled == null &&
+            t.todoistId == null;
       }
       if (selected == 'Today') {
         return t.scheduled != null && sameDay(t.scheduled!, now);

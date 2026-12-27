@@ -1,4 +1,5 @@
 import 'task_hover_keys.dart';
+import 'markdown_title.dart';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -57,12 +58,21 @@ class TaskRow extends StatelessWidget {
               onDoubleTap: () => action(task, 'edit'),
               child: Container(
                 padding: const EdgeInsets.symmetric(vertical: 13),
-                decoration: BoxDecoration(
-                  border: Border(bottom: BorderSide(color: c['border'])),
-                ),
                 child: Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
+                    IconButton(
+                      tooltip: 'Select for bulk actions',
+                      visualDensity: VisualDensity.compact,
+                      onPressed: () => workspace.toggleTaskSelection(task.id),
+                      icon: Icon(
+                        workspace.selectedTasks.contains(task.id)
+                            ? Icons.check_box
+                            : Icons.check_box_outline_blank,
+                        size: 16,
+                        color: c['muted'],
+                      ),
+                    ),
                     InkWell(
                       onTap: () => workspace.edit(task, {'done': !task.done}),
                       child: Text(
@@ -79,7 +89,7 @@ class TaskRow extends StatelessWidget {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Text(
+                          MarkdownTitle(
                             task.title,
                             style: TextStyle(
                               fontSize: 15,

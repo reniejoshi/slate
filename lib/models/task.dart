@@ -1,6 +1,11 @@
 class Task {
   final String id, title;
-  final String? priorityId, projectId, section, milestoneId, todoistId;
+  final String? priorityId,
+      projectId,
+      section,
+      milestoneId,
+      todoistId,
+      parentId;
   final List<String> labels;
   final DateTime? scheduled, deadline;
   final int minutes, actualSeconds;
@@ -16,6 +21,7 @@ class Task {
     this.section,
     this.milestoneId,
     this.todoistId,
+    this.parentId,
     this.labels = const [],
     this.scheduled,
     this.deadline,
@@ -32,6 +38,7 @@ class Task {
     'section': section,
     'milestoneId': milestoneId,
     'todoistId': todoistId,
+    'parentId': parentId,
     'labels': labels,
     'scheduled': scheduled?.toIso8601String(),
     'deadline': deadline?.toIso8601String(),
@@ -50,6 +57,7 @@ class Task {
     section: j['section'] as String?,
     milestoneId: j['milestoneId'] as String?,
     todoistId: j['todoistId'] as String?,
+    parentId: j['parentId'] as String?,
     labels: List<String>.from(j['labels'] as List? ?? []),
     scheduled: DateTime.tryParse(j['scheduled'] as String? ?? ''),
     deadline: DateTime.tryParse(j['deadline'] as String? ?? ''),
@@ -85,6 +93,28 @@ class Priority {
 
 bool sameDay(DateTime a, DateTime b) =>
     a.year == b.year && a.month == b.month && a.day == b.day;
+
+List<(Task, int)> nestTasks(List<Task> tasks) {
+  final ids = tasks.map((task) => task.id).toSet();
+  final visited = <String>{};
+  final result = <(Task, int)>[];
+  void visit(Task task, int depth) {
+    if (!visited.add(task.id)) return;
+    result.add((task, depth));
+    for (final child in tasks.where((t) => t.parentId == task.id)) {
+      visit(child, depth + 1);
+    }
+  }
+
+  for (final task in tasks.where((t) => !ids.contains(t.parentId))) {
+    visit(task, 0);
+  }
+  for (final task in tasks) {
+    if (!visited.contains(task.id)) visit(task, 0);
+  }
+  return result;
+}
+
 String dateText(DateTime d) =>
     '${d.year}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
 DateTime? parseDate(String input, DateTime now) {

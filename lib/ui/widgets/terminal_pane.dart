@@ -17,8 +17,8 @@ class TerminalPane extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = context.slate;
-    return DecoratedBox(
-      decoration: BoxDecoration(border: Border.all(color: c['border'])),
+    return CustomPaint(
+      painter: _BoxCharacters(c['border']),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         mainAxisSize: MainAxisSize.min,
@@ -26,9 +26,6 @@ class TerminalPane extends StatelessWidget {
           Container(
             height: 39,
             padding: const EdgeInsets.symmetric(horizontal: 12),
-            decoration: BoxDecoration(
-              border: Border(bottom: BorderSide(color: c['border'])),
-            ),
             child: Row(
               children: [
                 Text('┌─ ', style: TextStyle(color: c['muted'])),
@@ -61,6 +58,58 @@ class TerminalPane extends StatelessWidget {
       ),
     );
   }
+}
+
+class TerminalOutline extends StatelessWidget {
+  final Color color;
+  final Widget child;
+  const TerminalOutline({super.key, required this.color, required this.child});
+  @override
+  Widget build(BuildContext context) =>
+      CustomPaint(painter: _BoxCharacters(color), child: child);
+}
+
+class _BoxCharacters extends CustomPainter {
+  final Color color;
+  const _BoxCharacters(this.color);
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final style = TextStyle(
+      fontFamily: 'JetBrains Mono',
+      fontSize: 14,
+      color: color,
+      height: 1,
+    );
+    void glyph(String text, double x, double y) {
+      final painter = TextPainter(
+        text: TextSpan(text: text, style: style),
+        textDirection: TextDirection.ltr,
+      )..layout();
+      painter.paint(canvas, Offset(x, y));
+      painter.dispose();
+    }
+
+    final cell = TextPainter(
+      text: TextSpan(text: '─', style: style),
+      textDirection: TextDirection.ltr,
+    )..layout();
+    final width = cell.width;
+    final height = cell.height;
+    cell.dispose();
+    if (size.width < width * 2 || size.height < height * 2) return;
+    final count = (size.width / width).floor();
+    final bottom = size.height - height;
+    glyph('┌${'─' * (count - 2)}┐', 0, 0);
+    glyph('└${'─' * (count - 2)}┘', 0, bottom);
+    for (var y = height; y < bottom; y += height) {
+      glyph('│', 0, y);
+      glyph('│', (count - 1) * width, y);
+    }
+  }
+
+  @override
+  bool shouldRepaint(_BoxCharacters oldDelegate) => color != oldDelegate.color;
 }
 
 class TerminalButton extends StatelessWidget {

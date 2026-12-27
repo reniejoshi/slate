@@ -76,17 +76,11 @@ class PreferencesView extends StatelessWidget {
   const PreferencesView({super.key, required this.workspace});
   @override
   Widget build(BuildContext context) {
-    final c = context.slate;
     return SingleChildScrollView(
       padding: const EdgeInsets.all(24),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text(
-            'WORKSPACE / PREFERENCES',
-            style: TextStyle(color: c['muted'], fontSize: 11),
-          ),
-          const SizedBox(height: 10),
           const Text('Preferences', style: TextStyle(fontSize: 34)),
           const SizedBox(height: 24),
           TerminalPane(

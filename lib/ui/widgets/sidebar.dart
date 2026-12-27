@@ -7,20 +7,19 @@ import '../../state/workspace.dart';
 class WorkspaceSidebar extends StatelessWidget {
   final WorkspaceController workspace;
   final VoidCallback addProject;
+  final void Function(Map<String, dynamic>) editProject;
   const WorkspaceSidebar({
     super.key,
     required this.workspace,
     required this.addProject,
+    required this.editProject,
   });
   @override
   Widget build(BuildContext context) {
     final c = context.slate;
     return Container(
       width: 224,
-      decoration: BoxDecoration(
-        color: c['surface'],
-        border: Border(right: BorderSide(color: c['border'])),
-      ),
+      color: c['surface'],
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -62,24 +61,23 @@ class WorkspaceSidebar extends StatelessWidget {
               ],
             ),
           ),
-          Divider(height: 1, color: c['border']),
+          const SizedBox(height: 1),
           Expanded(
             child: ListView(
               padding: const EdgeInsets.symmetric(vertical: 12),
               children: [
                 _Heading('WORKSPACE'),
                 for (final entry in const [
-                  ('Inbox', '▣', '1'),
-                  ('Today', '◷', '2'),
-                  ('Calendar', '▦', '3'),
-                  ('Milestones', '◇', '4'),
+                  ('Inbox', '▣'),
+                  ('Today', '◷'),
+                  ('Calendar', '▦'),
+                  ('Milestones', '◇'),
                 ])
                   _NavItem(
                     workspace: workspace,
                     id: entry.$1,
                     icon: entry.$2,
                     label: entry.$1,
-                    shortcut: entry.$3,
                   ),
                 _Heading('PROJECTS', onAdd: addProject),
                 for (final p in workspace.projects)
@@ -88,13 +86,25 @@ class WorkspaceSidebar extends StatelessWidget {
                     id: 'project:${p['id']}',
                     icon: '#',
                     label: p['name'] as String,
+                    color: Color(
+                      0xff000000 |
+                          (int.tryParse(
+                                p['color'] as String? ?? '',
+                                radix: 16,
+                              ) ??
+                              0xa3be8c),
+                    ),
+                    onActions: () => editProject(p),
                   ),
                 if (workspace.projects.isEmpty)
                   Padding(
                     padding: const EdgeInsets.only(left: 20, bottom: 8),
-                    child: Text(
-                      '+ Create project',
-                      style: TextStyle(color: c['muted'], fontSize: 11),
+                    child: InkWell(
+                      onTap: addProject,
+                      child: Text(
+                        '+ Create project',
+                        style: TextStyle(color: c['muted'], fontSize: 11),
+                      ),
                     ),
                   ),
                 _Heading('PRIORITY VIEWS'),
@@ -109,19 +119,12 @@ class WorkspaceSidebar extends StatelessWidget {
               ],
             ),
           ),
-          Divider(height: 1, color: c['border']),
+          const SizedBox(height: 1),
           _NavItem(
             workspace: workspace,
             id: 'Preferences',
             icon: '⚙',
             label: 'Preferences',
-          ),
-          Padding(
-            padding: const EdgeInsets.all(16),
-            child: Text(
-              '●  LOCAL WORKSPACE',
-              style: TextStyle(color: c['muted'], fontSize: 10),
-            ),
           ),
         ],
       ),
@@ -157,15 +160,15 @@ class _Heading extends StatelessWidget {
 class _NavItem extends StatelessWidget {
   final WorkspaceController workspace;
   final String id, icon, label;
-  final String? shortcut;
   final Color? color;
+  final VoidCallback? onActions;
   const _NavItem({
     required this.workspace,
     required this.id,
     required this.icon,
     required this.label,
-    this.shortcut,
     this.color,
+    this.onActions,
   });
   @override
   Widget build(BuildContext context) {
@@ -192,15 +195,7 @@ class _NavItem extends StatelessWidget {
         child: Container(
           margin: const EdgeInsets.symmetric(horizontal: 10, vertical: 2),
           padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
-          decoration: BoxDecoration(
-            color: active ? c['highlight'] : null,
-            border: Border(
-              left: BorderSide(
-                color: active ? c['accent'] : Colors.transparent,
-                width: 2,
-              ),
-            ),
-          ),
+          decoration: BoxDecoration(color: active ? c['highlight'] : null),
           child: Row(
             children: [
               SizedBox(
@@ -223,10 +218,10 @@ class _NavItem extends StatelessWidget {
                   ),
                 ),
               ),
-              if (shortcut != null)
-                Text(
-                  shortcut!,
-                  style: TextStyle(color: c['muted'], fontSize: 10),
+              if (onActions != null)
+                InkWell(
+                  onTap: onActions,
+                  child: const Icon(Icons.more_horiz, size: 18),
                 ),
             ],
           ),

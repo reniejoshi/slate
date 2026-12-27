@@ -18,42 +18,46 @@ class TerminalPane extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = context.slate;
     return CustomPaint(
-      painter: _BoxCharacters(c['border']),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        mainAxisSize: MainAxisSize.min,
+      painter: _BoxCharacters(c['muted']),
+      child: Stack(
+        clipBehavior: Clip.none,
         children: [
-          Container(
-            height: 39,
-            padding: const EdgeInsets.symmetric(horizontal: 12),
+          Padding(
+            padding: const EdgeInsets.only(top: 12),
+            child: Padding(padding: padding, child: child),
+          ),
+          Positioned(
+            top: 0,
+            left: 16,
+            right: 16,
             child: Row(
               children: [
-                Text('┌─ ', style: TextStyle(color: c['muted'])),
                 Flexible(
-                  child: Text(
-                    title.toUpperCase(),
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      color: c['accent'],
-                      fontSize: 12,
-                      fontWeight: FontWeight.w600,
-                      letterSpacing: 1,
+                  child: ColoredBox(
+                    color: c['canvas'],
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 4),
+                      child: Text(
+                        title.toUpperCase(),
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          color: c['accent'],
+                          fontSize: 12,
+                          height: 1.15,
+                          fontWeight: FontWeight.w600,
+                          letterSpacing: 1,
+                        ),
+                      ),
                     ),
                   ),
                 ),
-                Expanded(
-                  child: Text(
-                    ' ─',
-                    style: TextStyle(color: c['muted']),
-                    overflow: TextOverflow.clip,
-                  ),
-                ),
-                ?trailing,
-                Text(' ┐', style: TextStyle(color: c['muted'])),
+                if (trailing != null) ...[
+                  const Spacer(),
+                  ColoredBox(color: c['canvas'], child: trailing!),
+                ],
               ],
             ),
           ),
-          Padding(padding: padding, child: child),
         ],
       ),
     );

@@ -1,0 +1,118 @@
+import 'package:flutter/material.dart';
+
+import '../../models/task.dart';
+import '../../state/workspace.dart';
+import '../widgets/task_row.dart';
+import '../widgets/terminal_pane.dart';
+
+class ProjectLayout extends StatelessWidget {
+  final WorkspaceController workspace;
+  final TaskTimer timer;
+  final void Function(Task, String) action;
+  const ProjectLayout({
+    super.key,
+    required this.workspace,
+    required this.timer,
+    required this.action,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final tasks = workspace.visible;
+    if (workspace.layout == 'Table') {
+      return SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        child: DataTable(
+          columns: const [
+            DataColumn(label: Text('Task')),
+            DataColumn(label: Text('Priority')),
+            DataColumn(label: Text('Scheduled')),
+            DataColumn(label: Text('Estimate')),
+          ],
+          rows: [
+            for (final t in tasks)
+              DataRow(
+                cells: [
+                  DataCell(
+                    Draggable<Task>(
+                      data: t,
+                      feedback: Material(child: Text(t.title)),
+                      child: Text(t.title),
+                    ),
+                    onTap: () => action(t, 'menu'),
+                  ),
+                  DataCell(
+                    Text(workspace.priority(t.priorityId)?.name ?? '—'),
+                    onTap: () => action(t, 'P'),
+                  ),
+                  DataCell(
+                    Text(t.scheduled == null ? '—' : dateText(t.scheduled!)),
+                    onTap: () => action(t, 'D'),
+                  ),
+                  DataCell(Text('${t.minutes}m'), onTap: () => action(t, 'T')),
+                ],
+              ),
+          ],
+        ),
+      );
+    }
+    final sections = {
+      if (tasks.isEmpty) 'Tasks',
+      ...tasks.map((t) => t.section ?? 'Tasks'),
+    };
+    return SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          for (final section in sections)
+            _BoardColumn(
+              section: section,
+              workspace: workspace,
+              timer: timer,
+              action: action,
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+class _BoardColumn extends StatelessWidget {
+  final String section;
+  final WorkspaceController workspace;
+  final TaskTimer timer;
+  final void Function(Task, String) action;
+  const _BoardColumn({
+    required this.section,
+    required this.workspace,
+    required this.timer,
+    required this.action,
+  });
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(right: 12),
+    child: DragTarget<Task>(
+      onAcceptWithDetails: (d) => workspace.edit(d.data, {'section': section}),
+      builder: (context, candidates, _) => SizedBox(
+        width: 260,
+        child: TerminalPane(
+          title: section,
+          child: Column(
+            children: [
+              for (final t in workspace.visible.where(
+                (t) => (t.section ?? 'Tasks') == section,
+              ))
+                TaskRow(
+                  task: t,
+                  workspace: workspace,
+                  timer: timer,
+                  action: action,
+                ),
+            ],
+          ),
+        ),
+      ),
+    ),
+  );
+}

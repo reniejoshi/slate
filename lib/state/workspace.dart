@@ -1,0 +1,289 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:uuid/uuid.dart';
+
+import '../data/repository.dart';
+import '../models/task.dart';
+import '../models/theme.dart';
+
+class WorkspaceController extends ChangeNotifier {
+  final PlannerRepository repository;
+  WorkspaceController(this.repository);
+  final tasks = <Task>[];
+  final priorities = <Priority>[];
+  final projects = <Map<String, dynamic>>[];
+  final milestones = <Map<String, dynamic>>[];
+  final labels = <String>[];
+  final views = <Map<String, dynamic>>[];
+  Map<String, int> colors = Map.of(defaultColors);
+  String token = '';
+  String syncState = 'LOCAL';
+  String selected = 'Inbox';
+  bool sidebar = true;
+  bool showCompleted = false;
+  String layout = 'List';
+  String group = 'None';
+  String sort = 'Priority';
+  void refresh() => notifyListeners();
+  void setSyncState(String value) {
+    syncState = value;
+    notifyListeners();
+  }
+
+  String newId() => const Uuid().v4();
+
+  Future<void> load() async {
+    tasks.addAll((await repository.read('task')).map(Task.fromJson));
+    priorities.addAll(
+      (await repository.read('priority')).map(Priority.fromJson),
+    );
+    if (priorities.isEmpty) {
+      const names = ['Must', 'Should', 'Could', 'Upkeep', 'Busywork'];
+      const shades = [
+        0xffbf616a,
+        0xffd08770,
+        0xffebcb8b,
+        0xff88c0d0,
+        0xffb48ead,
+      ];
+      for (var i = 0; i < names.length; i++) {
+        final p = Priority(newId(), names[i], shades[i], i);
+        priorities.add(p);
+        await repository.save('priority', p.id, p.toJson());
+      }
+    }
+    priorities.sort((a, b) => a.rank.compareTo(b.rank));
+    projects.addAll(await repository.read('project'));
+    milestones.addAll(await repository.read('milestone'));
+    views.addAll(await repository.read('view'));
+    final settings = await repository.read('settings');
+    if (settings.isNotEmpty) {
+      final s = settings.first;
+      colors = Map<String, int>.from(s['colors'] as Map? ?? defaultColors);
+      labels.addAll(List<String>.from(s['labels'] as List? ?? []));
+      token = s['token'] as String? ?? '';
+    }
+    notifyListeners();
+  }
+
+  Priority? priority(String? id) {
+    for (final p in priorities) {
+      if (p.id == id) return p;
+    }
+    return null;
+  }
+
+  String projectName(String? id) =>
+      projects.where((p) => p['id'] == id).firstOrNull?['name'] as String? ??
+      '';
+  void navigate(String name) {
+    selected = name;
+    showCompleted = false;
+    layout = 'List';
+    group = 'None';
+    notifyListeners();
+  }
+
+  void toggleCompleted() {
+    showCompleted = !showCompleted;
+    notifyListeners();
+  }
+
+  void toggleSidebar() {
+    sidebar = !sidebar;
+    notifyListeners();
+  }
+
+  Future<void> putTask(Task task) async {
+    await repository.save('task', task.id, task.toJson());
+    final index = tasks.indexWhere((t) => t.id == task.id);
+    if (index < 0) {
+      tasks.add(task);
+    } else {
+      tasks[index] = task;
+    }
+    notifyListeners();
+  }
+
+  Future<void> addTask(
+    String title, {
+    String? projectId,
+    DateTime? scheduled,
+    String? priorityId,
+  }) => putTask(
+    Task(
+      id: newId(),
+      title: title,
+      updated: DateTime.now().toUtc(),
+      projectId: projectId,
+      scheduled: scheduled,
+      priorityId: priorityId,
+    ),
+  );
+  Future<void> edit(Task task, Map<String, dynamic> fields) =>
+      putTask(task.change(fields));
+  Future<void> deleteTask(Task task) async {
+    if (task.todoistId != null) {
+      await repository.save('tombstone', 'deleted:${task.todoistId}', {
+        'id': task.todoistId,
+        'deleted': DateTime.now().toUtc().toIso8601String(),
+      });
+    }
+    await repository.remove(task.id);
+    tasks.removeWhere((t) => t.id == task.id);
+    notifyListeners();
+  }
+
+  Future<void> savePriority(Priority p) async {
+    await repository.save('priority', p.id, p.toJson());
+    priorities.removeWhere((x) => x.id == p.id);
+    priorities.add(p);
+    priorities.sort((a, b) => a.rank.compareTo(b.rank));
+    notifyListeners();
+  }
+
+  Future<void> removePriority(Priority p, String? replacement) async {
+    for (final t in List<Task>.of(tasks)) {
+      if (t.priorityId == p.id) await edit(t, {'priorityId': replacement});
+    }
+    await repository.remove(p.id);
+    priorities.removeWhere((x) => x.id == p.id);
+    notifyListeners();
+  }
+
+  Future<void> reorderPriority(int from, int to) async {
+    final ordered = List<Priority>.of(priorities);
+    final moved = ordered.removeAt(from);
+    ordered.insert(to, moved);
+    for (var i = 0; i < ordered.length; i++) {
+      final old = ordered[i];
+      ordered[i] = Priority(old.id, old.name, old.color, i);
+      await repository.save('priority', old.id, ordered[i].toJson());
+    }
+    priorities
+      ..clear()
+      ..addAll(ordered);
+    notifyListeners();
+  }
+
+  Future<void> addEntity(String kind, Map<String, dynamic> fields) async {
+    final item = {'id': newId(), ...fields};
+    await repository.save(kind, item['id'] as String, item);
+    (kind == 'project'
+            ? projects
+            : kind == 'milestone'
+            ? milestones
+            : views)
+        .add(item);
+    notifyListeners();
+  }
+
+  Future<void> saveSettings() async {
+    await repository.save('settings', 'settings', {
+      'id': 'settings',
+      'colors': colors,
+      'labels': labels,
+      'token': token,
+    });
+    notifyListeners();
+  }
+
+  Future<void> shutdownDay() async {
+    final now = DateTime.now();
+    for (final t in List<Task>.of(tasks)) {
+      if (!t.done && t.scheduled != null && sameDay(t.scheduled!, now)) {
+        await edit(t, {'scheduled': null, 'projectId': null, 'section': null});
+      }
+    }
+  }
+
+  List<Task> get visible {
+    final now = DateTime.now();
+    final result = tasks.where((t) {
+      if (t.done && !showCompleted) return false;
+      if (selected == 'Inbox') {
+        return t.projectId == null && t.scheduled == null;
+      }
+      if (selected == 'Today') {
+        return t.scheduled != null && sameDay(t.scheduled!, now);
+      }
+      if (selected == 'Calendar') return t.scheduled != null;
+      if (selected.startsWith('priority:')) {
+        return t.priorityId == selected.substring(9);
+      }
+      if (selected.startsWith('project:')) {
+        return t.projectId == selected.substring(8);
+      }
+      if (selected.startsWith('milestone:')) {
+        return t.milestoneId == selected.substring(10);
+      }
+      return false;
+    }).toList();
+    result.sort((a, b) {
+      if (sort == 'Title') return a.title.compareTo(b.title);
+      if (sort == 'Date') {
+        return (a.scheduled ?? DateTime(9999)).compareTo(
+          b.scheduled ?? DateTime(9999),
+        );
+      }
+      return (priority(a.priorityId)?.rank ?? 999).compareTo(
+        priority(b.priorityId)?.rank ?? 999,
+      );
+    });
+    return result;
+  }
+
+  void configure({String? layout, String? group, String? sort}) {
+    this.layout = layout ?? this.layout;
+    this.group = group ?? this.group;
+    this.sort = sort ?? this.sort;
+    notifyListeners();
+  }
+}
+
+class TaskTimer extends ChangeNotifier {
+  final WorkspaceController workspace;
+  TaskTimer(this.workspace);
+  Timer? _ticker;
+  DateTime? started;
+  Task? task;
+  int get elapsed =>
+      started == null ? 0 : DateTime.now().difference(started!).inSeconds;
+  int get remaining => (task?.minutes ?? 0) * 60 - elapsed;
+  Future<void> start(Task t) async {
+    if (task != null) await stop();
+    task = t;
+    started = DateTime.now();
+    _ticker = Timer.periodic(const Duration(seconds: 1), (_) {
+      if (remaining == 0) {
+        // A system alert is used so the timer remains audible without an audio asset.
+        SystemSound.play(SystemSoundType.alert);
+      }
+      notifyListeners();
+    });
+    notifyListeners();
+  }
+
+  Future<void> stop() async {
+    final t = task;
+    final seconds = elapsed;
+    _ticker?.cancel();
+    task = null;
+    started = null;
+    notifyListeners();
+    if (t != null) {
+      final latest = workspace.tasks.where((x) => x.id == t.id).firstOrNull;
+      if (latest != null) {
+        await workspace.edit(latest, {'actualSeconds': seconds});
+      }
+    }
+  }
+
+  @override
+  void dispose() {
+    _ticker?.cancel();
+    super.dispose();
+  }
+}

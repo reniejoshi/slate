@@ -51,12 +51,11 @@ class _CalendarBlocksState extends State<CalendarBlocks> {
     });
   }
 
-  void openDay(DateTime date, {Task? task}) {
+  void openDay(DateTime date) {
     setState(() {
       day = date;
       period = CalendarPeriod.day;
     });
-    if (task != null) widget.action(task, 'edit');
   }
 
   String get periodTitle {
@@ -77,7 +76,9 @@ class _CalendarBlocksState extends State<CalendarBlocks> {
     final task = widget.workspace.tasks
         .where((t) => t.id == widget.workspace.editingTaskId)
         .firstOrNull;
-    if (task?.scheduled != null) day = task!.scheduled!.toLocal();
+    if (period == CalendarPeriod.day && task?.scheduled != null) {
+      day = task!.scheduled!.toLocal();
+    }
   }
 
   @override
@@ -173,7 +174,6 @@ class _CalendarBlocksState extends State<CalendarBlocks> {
                   tasks: tasks.toList(),
                   workspace: widget.workspace,
                   openDay: (date) => openDay(date),
-                  editTask: (task) => openDay(task.scheduled!, task: task),
                 )
               else ...[
                 for (final task in dayTasks.where((t) => t.allDay))

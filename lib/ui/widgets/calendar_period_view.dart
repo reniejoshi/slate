@@ -1,3 +1,5 @@
+import 'calendar_task_popover.dart';
+
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -39,7 +41,6 @@ class CalendarPeriodView extends StatelessWidget {
   final List<Task> tasks;
   final WorkspaceController workspace;
   final ValueChanged<DateTime> openDay;
-  final ValueChanged<Task> editTask;
 
   const CalendarPeriodView({
     super.key,
@@ -48,7 +49,6 @@ class CalendarPeriodView extends StatelessWidget {
     required this.tasks,
     required this.workspace,
     required this.openDay,
-    required this.editTask,
   });
 
   Future<void> moveTask(
@@ -109,7 +109,6 @@ class CalendarPeriodView extends StatelessWidget {
                     month: day.month,
                     workspace: workspace,
                     openDay: openDay,
-                    editTask: editTask,
                     moveTask: (task, day) => moveTask(task, day),
                   )
                 : _WeekGrid(
@@ -117,7 +116,6 @@ class CalendarPeriodView extends StatelessWidget {
                     tasks: byDay,
                     workspace: workspace,
                     openDay: openDay,
-                    editTask: editTask,
                     moveTask: (task, day, minute, allDay) =>
                         moveTask(task, day, minute: minute, allDay: allDay),
                   ),
@@ -134,7 +132,6 @@ class _MonthGrid extends StatelessWidget {
   final int month;
   final WorkspaceController workspace;
   final ValueChanged<DateTime> openDay;
-  final ValueChanged<Task> editTask;
   final Future<void> Function(Task, DateTime) moveTask;
 
   const _MonthGrid({
@@ -143,7 +140,6 @@ class _MonthGrid extends StatelessWidget {
     required this.month,
     required this.workspace,
     required this.openDay,
-    required this.editTask,
     required this.moveTask,
   });
 
@@ -216,7 +212,6 @@ class _MonthGrid extends StatelessWidget {
                                   _TaskChip(
                                     task: task,
                                     workspace: workspace,
-                                    onTap: () => editTask(task),
                                     compact: true,
                                   ),
                               ],
@@ -239,7 +234,6 @@ class _WeekGrid extends StatelessWidget {
   final Map<String, List<Task>> tasks;
   final WorkspaceController workspace;
   final ValueChanged<DateTime> openDay;
-  final ValueChanged<Task> editTask;
   final Future<void> Function(Task, DateTime, int?, bool?) moveTask;
 
   const _WeekGrid({
@@ -247,7 +241,6 @@ class _WeekGrid extends StatelessWidget {
     required this.tasks,
     required this.workspace,
     required this.openDay,
-    required this.editTask,
     required this.moveTask,
   });
 
@@ -308,7 +301,6 @@ class _WeekGrid extends StatelessWidget {
                                 _TaskChip(
                                   task: task,
                                   workspace: workspace,
-                                  onTap: () => editTask(task),
                                   compact: true,
                                 ),
                             ],
@@ -354,7 +346,6 @@ class _WeekGrid extends StatelessWidget {
                     .where((t) => !t.allDay)
                     .toList(),
                 workspace: workspace,
-                editTask: editTask,
                 moveTask: (task, minute) => moveTask(task, day, minute, false),
               ),
             ),
@@ -368,14 +359,12 @@ class _WeekDay extends StatefulWidget {
   final DateTime day;
   final List<Task> tasks;
   final WorkspaceController workspace;
-  final ValueChanged<Task> editTask;
   final Future<void> Function(Task, int) moveTask;
 
   const _WeekDay({
     required this.day,
     required this.tasks,
     required this.workspace,
-    required this.editTask,
     required this.moveTask,
   });
 
@@ -434,7 +423,6 @@ class _WeekDayState extends State<_WeekDay> {
                   key: ValueKey(event.task.id),
                   event: event,
                   workspace: widget.workspace,
-                  onTap: () => widget.editTask(event.task),
                   left: constraints.maxWidth * event.lane / event.lanes + 2,
                   width: math.max(1, constraints.maxWidth / event.lanes - 4),
                 ),
@@ -461,14 +449,12 @@ class _WeekDayState extends State<_WeekDay> {
 class _WeekResizableBlock extends StatefulWidget {
   final _WeekEvent event;
   final WorkspaceController workspace;
-  final VoidCallback onTap;
   final double left, width;
 
   const _WeekResizableBlock({
     super.key,
     required this.event,
     required this.workspace,
-    required this.onTap,
     required this.left,
     required this.width,
   });
@@ -624,7 +610,6 @@ class _WeekResizableBlockState extends State<_WeekResizableBlock> {
               child: _TaskChip(
                 task: widget.event.task,
                 workspace: widget.workspace,
-                onTap: widget.onTap,
               ),
             ),
             Positioned(
@@ -694,13 +679,11 @@ List<_WeekEvent> _weekEvents(List<Task> tasks) {
 class _TaskChip extends StatelessWidget {
   final Task task;
   final WorkspaceController workspace;
-  final VoidCallback onTap;
   final bool compact;
 
   const _TaskChip({
     required this.task,
     required this.workspace,
-    required this.onTap,
     this.compact = false,
   });
 
@@ -714,65 +697,69 @@ class _TaskChip extends StatelessWidget {
               ':' +
               time.minute.toString().padLeft(2, '0') +
               ' ';
-    return Draggable<Task>(
-      data: task,
-      dragAnchorStrategy: pointerDragAnchorStrategy,
-      feedback: Material(
-        color: context.slate['surface'],
-        child: Padding(
-          padding: const EdgeInsets.all(8),
-          child: Text(task.title),
+    return CalendarTaskPopover(
+      task: task,
+      workspace: workspace,
+      builder: (open) => Draggable<Task>(
+        data: task,
+        dragAnchorStrategy: pointerDragAnchorStrategy,
+        feedback: Material(
+          color: context.slate['surface'],
+          child: Padding(
+            padding: const EdgeInsets.all(8),
+            child: Text(task.title),
+          ),
         ),
-      ),
-      child: InkWell(
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 1),
-          child: CalendarTaskSurface(
-            color: color,
-            padding: EdgeInsets.fromLTRB(
-              8,
-              compact ? 3 : 2,
-              4,
-              compact ? 3 : 2,
-            ),
-            child: LayoutBuilder(
-              builder: (context, constraints) =>
-                  compact || constraints.maxHeight < 30
-                  ? Text(
-                      prefix + task.title,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        color: context.slate['text'],
-                        fontSize: 11,
+        child: InkWell(
+          onTap: open,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 1),
+            child: CalendarTaskSurface(
+              color: color,
+              padding: EdgeInsets.fromLTRB(
+                8,
+                compact ? 3 : 2,
+                4,
+                compact ? 3 : 2,
+              ),
+              child: LayoutBuilder(
+                builder: (context, constraints) =>
+                    compact || constraints.maxHeight < 30
+                    ? Text(
+                        prefix + task.title,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          color: context.slate['text'],
+                          fontSize: 11,
+                        ),
+                      )
+                    : Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(
+                            task.title,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              color: context.slate['text'],
+                              fontSize: 11,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                          Text(
+                            calendarTaskTime(task),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              color: context.slate['muted'],
+                              fontSize: 10,
+                            ),
+                          ),
+                        ],
                       ),
-                    )
-                  : Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Text(
-                          task.title,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            color: context.slate['text'],
-                            fontSize: 11,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                        Text(
-                          calendarTaskTime(task),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            color: context.slate['muted'],
-                            fontSize: 10,
-                          ),
-                        ),
-                      ],
-                    ),
+              ),
             ),
           ),
         ),

@@ -96,22 +96,20 @@ class _CalendarBlocksState extends State<CalendarBlocks> {
         .toList();
     return Column(
       children: [
-        if (period == CalendarPeriod.day) ...[
-          TerminalPane(
-            title: 'OVERDUE',
-            child: Column(
-              children: [
-                if (overdue.isEmpty)
-                  Text(
-                    'No overdue tasks',
-                    style: TextStyle(color: context.slate['muted']),
-                  ),
-                for (final task in overdue) widget.taskRow(task),
-              ],
-            ),
+        TerminalPane(
+          title: 'OVERDUE',
+          child: Column(
+            children: [
+              if (overdue.isEmpty)
+                Text(
+                  'No overdue tasks',
+                  style: TextStyle(color: context.slate['muted']),
+                ),
+              for (final task in overdue) widget.taskRow(task),
+            ],
           ),
-          const SizedBox(height: 16),
-        ],
+        ),
+        const SizedBox(height: 16),
         TerminalPane(
           title: 'CALENDAR',
           child: Column(

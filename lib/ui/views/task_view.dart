@@ -11,6 +11,7 @@ import '../widgets/daily_timebar.dart';
 import '../widgets/task_drop_zone.dart';
 import '../widgets/task_row.dart';
 import '../widgets/terminal_pane.dart';
+import '../widgets/labeled_icon_button.dart';
 import 'project_layout.dart';
 
 class TaskView extends StatelessWidget {
@@ -117,6 +118,30 @@ class TaskView extends StatelessWidget {
                             action: action,
                           ),
                         )
+                      else if (name.startsWith('project:') &&
+                          workspace.group == 'None')
+                        if (workspace.layout == 'List')
+                          _ProjectSectionPanes(
+                            sections: _sections(tasks),
+                            tasks: tasks,
+                            workspace: workspace,
+                            timer: timer,
+                            action: action,
+                          )
+                        else
+                          Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              ProjectLayout(
+                                workspace: workspace,
+                                timer: timer,
+                                action: action,
+                              ),
+                              const SizedBox(height: 16),
+                              if (workspace.quickAdd == null)
+                                CommandInput(workspace: workspace),
+                            ],
+                          )
                       else
                         TerminalPane(
                           title: title.toUpperCase(),
@@ -208,6 +233,45 @@ class TaskView extends StatelessWidget {
   }
 }
 
+class _ProjectSectionPanes extends StatelessWidget {
+  final List<String> sections;
+  final List<Task> tasks;
+  final WorkspaceController workspace;
+  final TaskTimer timer;
+  final void Function(Task, String) action;
+
+  const _ProjectSectionPanes({
+    required this.sections,
+    required this.tasks,
+    required this.workspace,
+    required this.timer,
+    required this.action,
+  });
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      for (final section in sections)
+        Padding(
+          padding: const EdgeInsets.only(bottom: 16),
+          child: _TaskSection(
+            key: ValueKey(section),
+            name: section,
+            workspace: workspace,
+            timer: timer,
+            action: action,
+            tasks: tasks
+                .where((task) => (task.section ?? 'Tasks') == section)
+                .toList(),
+          ),
+        ),
+      const SizedBox(height: 16),
+      if (workspace.quickAdd == null) CommandInput(workspace: workspace),
+    ],
+  );
+}
+
 class _TaskSection extends StatefulWidget {
   final String name;
   final WorkspaceController workspace;
@@ -215,6 +279,7 @@ class _TaskSection extends StatefulWidget {
   final void Function(Task, String) action;
   final List<Task> tasks;
   const _TaskSection({
+    super.key,
     required this.name,
     required this.workspace,
     required this.timer,
@@ -227,6 +292,7 @@ class _TaskSection extends StatefulWidget {
 
 class _TaskSectionState extends State<_TaskSection> {
   final expansion = ExpansibleController();
+  bool paneExpanded = true;
   WorkspaceController get workspace => widget.workspace;
   String get name => widget.name;
   List<Task> get tasks => widget.tasks;
@@ -270,6 +336,49 @@ class _TaskSectionState extends State<_TaskSection> {
           if (mounted) expansion.expand();
         });
       }
+      final children = <Widget>[
+        if (addingHere && quick!.atTop) QuickTaskInput(workspace: workspace),
+        for (final entry in workspace.visibleTaskTree(tasks)) ...[
+          TaskDropZone(
+            workspace: workspace,
+            beforeId: entry.$1.id,
+            fields: fields,
+          ),
+          Padding(
+            padding: EdgeInsets.only(left: 18.0 * entry.$2),
+            child: TaskRow(
+              task: entry.$1,
+              workspace: workspace,
+              timer: timer,
+              action: action,
+            ),
+          ),
+        ],
+        TaskDropZone(workspace: workspace, fields: fields),
+        if (addingHere && !quick!.atTop) QuickTaskInput(workspace: workspace),
+      ];
+      if (workspace.selected.startsWith('project:') &&
+          workspace.group == 'None') {
+        if ((candidates.isNotEmpty || addingHere) && !paneExpanded) {
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (mounted) setState(() => paneExpanded = true);
+          });
+        }
+        return TerminalPane(
+          title: name,
+          trailing: LabeledIconButton(
+            label: paneExpanded ? 'Collapse section' : 'Expand section',
+            onPressed: () => setState(() => paneExpanded = !paneExpanded),
+            icon: Icon(paneExpanded ? Icons.expand_less : Icons.expand_more),
+          ),
+          child: paneExpanded
+              ? Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: children,
+                )
+              : const SizedBox.shrink(),
+        );
+      }
       return ExpansionTile(
         controller: expansion,
         initiallyExpanded: true,
@@ -290,27 +399,7 @@ class _TaskSectionState extends State<_TaskSection> {
                       : context.slate['highlight'],
                 ),
               ),
-        children: [
-          if (addingHere && quick!.atTop) QuickTaskInput(workspace: workspace),
-          for (final entry in workspace.visibleTaskTree(tasks)) ...[
-            TaskDropZone(
-              workspace: workspace,
-              beforeId: entry.$1.id,
-              fields: fields,
-            ),
-            Padding(
-              padding: EdgeInsets.only(left: 18.0 * entry.$2),
-              child: TaskRow(
-                task: entry.$1,
-                workspace: workspace,
-                timer: timer,
-                action: action,
-              ),
-            ),
-          ],
-          TaskDropZone(workspace: workspace, fields: fields),
-          if (addingHere && !quick!.atTop) QuickTaskInput(workspace: workspace),
-        ],
+        children: children,
       );
     },
   );

@@ -18,23 +18,63 @@ class ProjectLayout extends StatelessWidget {
   final WorkspaceController workspace;
   final TaskTimer timer;
   final void Function(Task, String) action;
+  final String? tableSection;
   const ProjectLayout({
     super.key,
     required this.workspace,
     required this.timer,
     required this.action,
+    this.tableSection,
   });
 
   @override
   Widget build(BuildContext context) {
-    final tasks = workspace.visible;
+    final tasks = workspace.visible
+        .where(
+          (task) =>
+              tableSection == null || (task.section ?? 'Tasks') == tableSection,
+        )
+        .toList();
     if (workspace.layout == 'Table') {
+      if (tableSection == null &&
+          workspace.selected.startsWith('project:') &&
+          workspace.group == 'None') {
+        final sections = workspace.projectSections(
+          workspace.selected.substring(8),
+        );
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            for (final section in sections)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 16),
+                child: TerminalPane(
+                  title: section,
+                  child: ProjectLayout(
+                    workspace: workspace,
+                    timer: timer,
+                    action: action,
+                    tableSection: section,
+                  ),
+                ),
+              ),
+          ],
+        );
+      }
+      final quickAdd = workspace.quickAdd;
+      final addingHere =
+          quickAdd != null &&
+          (tableSection == null || quickAdd.section == tableSection);
+      final fields = <String, dynamic>{
+        if (tableSection != null)
+          'section': tableSection == 'Tasks' ? null : tableSection,
+      };
       return SingleChildScrollView(
         scrollDirection: Axis.horizontal,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            if (workspace.quickAdd?.atTop == true)
+            if (addingHere && quickAdd.atTop)
               SizedBox(width: 420, child: QuickTaskInput(workspace: workspace)),
             DataTable(
               dataRowMaxHeight: double.infinity,
@@ -79,6 +119,7 @@ class ProjectLayout extends StatelessWidget {
                                     TaskDropZone(
                                       workspace: workspace,
                                       beforeId: t.id,
+                                      fields: fields,
                                     ),
                                     Row(
                                       mainAxisSize: MainAxisSize.min,
@@ -143,8 +184,11 @@ class ProjectLayout extends StatelessWidget {
                   ),
               ],
             ),
-            SizedBox(width: 250, child: TaskDropZone(workspace: workspace)),
-            if (workspace.quickAdd?.atTop == false)
+            SizedBox(
+              width: 250,
+              child: TaskDropZone(workspace: workspace, fields: fields),
+            ),
+            if (addingHere && !quickAdd.atTop)
               SizedBox(width: 420, child: QuickTaskInput(workspace: workspace)),
           ],
         ),

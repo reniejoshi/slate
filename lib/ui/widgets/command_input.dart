@@ -11,6 +11,7 @@ class CommandInput extends StatefulWidget {
   final WorkspaceController workspace;
   final String? projectId, section, milestoneId, priorityId;
   final DateTime? scheduled;
+  final bool scheduledAllDay;
   final bool? atTop;
   final bool autofocus;
   final FocusNode? focusNode;
@@ -23,6 +24,7 @@ class CommandInput extends StatefulWidget {
     this.milestoneId,
     this.priorityId,
     this.scheduled,
+    this.scheduledAllDay = true,
     this.atTop,
     this.autofocus = false,
     this.focusNode,
@@ -106,7 +108,7 @@ class _CommandInputState extends State<CommandInput> {
       milestoneId: widget.milestoneId,
       allDay:
           date != null ||
-          widget.scheduled != null ||
+          (widget.scheduled != null && widget.scheduledAllDay) ||
           widget.workspace.selected == 'Today',
       projectId:
           capture.projectId ??

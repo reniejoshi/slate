@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../../models/task.dart';
 import '../../models/theme.dart';
 import '../../state/workspace.dart';
 import 'calendar_task_body.dart';
+import 'command_input.dart';
 import 'terminal_pane.dart';
 
 const _hourHeight = 80.0;
@@ -113,6 +115,14 @@ class _DayTimeline extends StatefulWidget {
 class _DayTimelineState extends State<_DayTimeline> {
   final timelineKey = GlobalKey();
   final preview = ValueNotifier<({int minute, int duration})?>(null);
+  final draftFocus = FocusNode();
+  DateTime? draftTime;
+
+  @override
+  void didUpdateWidget(covariant _DayTimeline oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!sameDay(oldWidget.day, widget.day)) draftTime = null;
+  }
 
   ({int minute, int duration})? dropPosition(DragTargetDetails<Task> details) {
     final box = timelineKey.currentContext?.findRenderObject();
@@ -135,6 +145,23 @@ class _DayTimelineState extends State<_DayTimeline> {
     if (position != preview.value) preview.value = position;
   }
 
+  void createTask(TapUpDetails details) {
+    final point = details.localPosition;
+    if (point.dx < _gutter) return;
+    final minute = ((point.dy / _minuteHeight ~/ 15) * 15).clamp(0, 1425);
+    final day = widget.day;
+    setState(
+      () => draftTime = DateTime(day.year, day.month, day.day, 0, minute),
+    );
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && draftTime != null) draftFocus.requestFocus();
+    });
+  }
+
+  void closeDraft() {
+    if (mounted) setState(() => draftTime = null);
+  }
+
   Future<void> accept(DragTargetDetails<Task> details) async {
     final position = dropPosition(details);
     preview.value = null;
@@ -154,6 +181,7 @@ class _DayTimelineState extends State<_DayTimeline> {
 
   @override
   void dispose() {
+    draftFocus.dispose();
     preview.dispose();
     super.dispose();
   }
@@ -174,7 +202,11 @@ class _DayTimelineState extends State<_DayTimeline> {
           height: _hourHeight * 24,
           child: Stack(
             children: [
-              const _TimeGrid(),
+              GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onSecondaryTapUp: createTask,
+                child: const _TimeGrid(),
+              ),
               for (final block in _placeBlocks(widget.tasks))
                 _CalendarBlock(
                   key: ValueKey(block.task.id),
@@ -209,11 +241,88 @@ class _DayTimelineState extends State<_DayTimeline> {
                   );
                 },
               ),
+              if (draftTime != null)
+                Positioned(
+                  left: _gutter,
+                  right: 0,
+                  top:
+                      (((draftTime!.hour * 60 + draftTime!.minute) *
+                              _minuteHeight)
+                          .clamp(0.0, _hourHeight * 24 - 160)),
+                  child: _CalendarDraft(
+                    workspace: widget.workspace,
+                    scheduled: draftTime!,
+                    focus: draftFocus,
+                    close: closeDraft,
+                  ),
+                ),
             ],
           ),
         ),
       );
     },
+  );
+}
+
+class _CalendarDraft extends StatelessWidget {
+  final WorkspaceController workspace;
+  final DateTime scheduled;
+  final FocusNode focus;
+  final VoidCallback close;
+  const _CalendarDraft({
+    required this.workspace,
+    required this.scheduled,
+    required this.focus,
+    required this.close,
+  });
+
+  @override
+  Widget build(BuildContext context) => Focus(
+    onKeyEvent: (node, event) {
+      if (event is KeyDownEvent &&
+          event.logicalKey == LogicalKeyboardKey.escape) {
+        close();
+        return KeyEventResult.handled;
+      }
+      return KeyEventResult.ignored;
+    },
+    child: Material(
+      color: context.slate['surface'],
+      child: Padding(
+        padding: const EdgeInsets.all(6),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    "${scheduled.hour.toString().padLeft(2, '0')}:${scheduled.minute.toString().padLeft(2, '0')}",
+                    style: TextStyle(
+                      color: context.slate['muted'],
+                      fontSize: 11,
+                    ),
+                  ),
+                ),
+                IconButton(
+                  tooltip: 'Cancel task',
+                  onPressed: close,
+                  icon: const Icon(Icons.close, size: 16),
+                ),
+              ],
+            ),
+            CommandInput(
+              workspace: workspace,
+              scheduled: scheduled,
+              scheduledAllDay: false,
+              focusNode: focus,
+              onAdded: close,
+            ),
+          ],
+        ),
+      ),
+    ),
   );
 }
 

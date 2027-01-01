@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 
 import '../../state/workspace.dart';
 import '../views/preferences.dart';
+import '../../models/theme.dart';
+import 'project_search.dart';
 
 class ProjectToolbar extends StatelessWidget {
   final WorkspaceController workspace;
@@ -55,54 +57,134 @@ class ProjectToolbar extends StatelessWidget {
     final project = workspace.selected.substring(8);
     final name = await askText(context, 'Save view name');
     if (name == null || name.isEmpty) return;
+    final id = workspace.newId();
     await workspace.addEntity('view', {
+      'id': id,
       'name': name,
       'projectId': project,
       'layout': workspace.layout,
       'group': workspace.group,
       'sort': workspace.sort,
       'slice': workspace.slice,
+      'query': workspace.viewQuery,
     });
+    if (workspace.selected == 'project:$project')
+      workspace.selectProjectView(id);
   }
 
   @override
-  Widget build(BuildContext context) => SingleChildScrollView(
-    scrollDirection: Axis.horizontal,
-    child: Row(
+  Widget build(BuildContext context) {
+    final colors = context.slate;
+    final views = workspace.views.where(
+      (v) => v['projectId'] == workspace.selected.substring(8),
+    );
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        ChoiceChip(
-          label: const Text('Default'),
-          selected: workspace.activeViewId == null,
-          onSelected: (_) => selectDefault(),
-        ),
-        for (final view in workspace.views.where(
-          (v) => v['projectId'] == workspace.selected.substring(8),
-        ))
-          Row(
-            mainAxisSize: MainAxisSize.min,
+        SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          child: Row(
             children: [
-              ChoiceChip(
-                label: Text(view['name'] as String),
-                selected: workspace.activeViewId == view['id'],
-                onSelected: (_) => selectView(view),
+              _ViewTab(
+                label: 'Default',
+                selected: workspace.activeViewId == null,
+                onTap: selectDefault,
               ),
-              PopupMenuButton<String>(
-                tooltip: 'View actions',
-                onSelected: (action) => manageView(context, view, action),
-                itemBuilder: (_) => const [
-                  PopupMenuItem(value: 'rename', child: Text('Rename')),
-                  PopupMenuItem(value: 'delete', child: Text('Delete')),
-                ],
-                icon: const Icon(Icons.more_vert, size: 18),
+              for (final view in views)
+                _ViewTab(
+                  label: view['name'] as String,
+                  selected: workspace.activeViewId == view['id'],
+                  onTap: () => selectView(view),
+                  onAction: (action) => manageView(context, view, action),
+                ),
+              TextButton.icon(
+                onPressed: () => createView(context),
+                icon: const Icon(Icons.add, size: 16),
+                label: const Text('New view'),
               ),
             ],
           ),
-        IconButton(
-          tooltip: 'Save view',
-          onPressed: () => createView(context),
-          icon: const Icon(Icons.add),
+        ),
+        Divider(height: 1, color: colors['border']),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 10, 16, 0),
+          child: ProjectSearch(workspace: workspace),
         ),
       ],
-    ),
-  );
+    );
+  }
+}
+
+class _ViewTab extends StatelessWidget {
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+  final ValueChanged<String>? onAction;
+
+  const _ViewTab({
+    required this.label,
+    required this.selected,
+    required this.onTap,
+    this.onAction,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.slate;
+    return Container(
+      margin: const EdgeInsets.only(top: 8, right: 2),
+      decoration: BoxDecoration(
+        color: selected ? colors['surface'] : null,
+        border: selected ? Border.all(color: colors['border']) : null,
+        borderRadius: const BorderRadius.vertical(top: Radius.circular(5)),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          InkWell(
+            onTap: onTap,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+              child: Row(
+                children: [
+                  Icon(
+                    Icons.view_list_outlined,
+                    size: 16,
+                    color: colors[selected ? 'text' : 'muted'],
+                  ),
+                  const SizedBox(width: 7),
+                  Text(
+                    label,
+                    style: TextStyle(
+                      color: colors[selected ? 'text' : 'muted'],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          if (selected && onAction != null)
+            MenuAnchor(
+              menuChildren: [
+                MenuItemButton(
+                  onPressed: () => onAction!('rename'),
+                  child: const Text('Rename'),
+                ),
+                MenuItemButton(
+                  onPressed: () => onAction!('delete'),
+                  child: const Text('Delete'),
+                ),
+              ],
+              builder: (context, menu, _) => InkWell(
+                onTap: () => menu.isOpen ? menu.close() : menu.open(),
+                child: const Padding(
+                  padding: EdgeInsets.only(right: 8),
+                  child: Icon(Icons.expand_more, size: 16),
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
 }

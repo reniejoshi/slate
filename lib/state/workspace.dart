@@ -7,6 +7,7 @@ import 'package:uuid/uuid.dart';
 import '../data/repository.dart';
 import '../models/task.dart';
 import '../models/theme.dart';
+import '../models/project_query.dart';
 
 class WorkspaceController extends ChangeNotifier {
   final PlannerRepository repository;
@@ -40,6 +41,8 @@ class WorkspaceController extends ChangeNotifier {
   String sort = 'Manual';
   String slice = 'None';
   String? sliceValue;
+  String viewQuery = '';
+  final _querySaves = <String, Timer>{};
   static const sliceFields = [
     'None',
     'Priority',
@@ -192,6 +195,7 @@ class WorkspaceController extends ChangeNotifier {
     sort = 'Manual';
     slice = 'None';
     sliceValue = null;
+    viewQuery = '';
     if (name.startsWith('project:')) {
       final project = projects
           .where((p) => p['id'] == name.substring(8))
@@ -207,6 +211,7 @@ class WorkspaceController extends ChangeNotifier {
       group = settings?['group'] as String? ?? 'None';
       sort = settings?['sort'] as String? ?? 'Manual';
       slice = settings?['slice'] as String? ?? 'None';
+      viewQuery = settings?['query'] as String? ?? '';
     }
     notifyListeners();
   }
@@ -528,6 +533,7 @@ class WorkspaceController extends ChangeNotifier {
       sort = project?['sort'] as String? ?? 'Manual';
       slice = project?['slice'] as String? ?? 'None';
       sliceValue = null;
+      viewQuery = project?['query'] as String? ?? '';
     }
     notifyListeners();
   }
@@ -638,10 +644,94 @@ class WorkspaceController extends ChangeNotifier {
     }
   }
 
+  Future<void> setViewSetting(String setting, String value) async {
+    configure(
+      layout: setting == 'layout' ? value : null,
+      group: setting == 'group' ? value : null,
+      sort: setting == 'sort' ? value : null,
+      slice: setting == 'slice' ? value : null,
+    );
+    if (!selected.startsWith('project:')) return;
+    final view = views.where((v) => v['id'] == activeViewId).firstOrNull;
+    if (view != null) {
+      await saveView({...view, setting: value});
+    } else {
+      final project = projects
+          .where((p) => 'project:${p['id']}' == selected)
+          .firstOrNull;
+      if (project != null) await saveProject({...project, setting: value});
+    }
+  }
+
+  void setViewQuery(String query) {
+    if (query == viewQuery || !selected.startsWith('project:')) return;
+    viewQuery = query;
+    final viewIndex = views.indexWhere((v) => v['id'] == activeViewId);
+    final projectIndex = projects.indexWhere(
+      (p) => 'project:${p['id']}' == selected,
+    );
+    if (viewIndex < 0 && projectIndex < 0) return;
+    final isView = viewIndex >= 0;
+    final entries = isView ? views : projects;
+    final index = isView ? viewIndex : projectIndex;
+    final entry = {...entries[index], 'query': query};
+    entries[index] = entry;
+    final id = entry['id'] as String;
+    _querySaves.remove(id)?.cancel();
+    _querySaves[id] = Timer(const Duration(milliseconds: 400), () async {
+      _querySaves.remove(id);
+      final latest = entries.where((item) => item['id'] == id).firstOrNull;
+      if (latest == null) return;
+      try {
+        await repository.save(isView ? 'view' : 'project', id, latest);
+      } catch (error, stack) {
+        FlutterError.reportError(
+          FlutterErrorDetails(exception: error, stack: stack),
+        );
+      }
+    });
+    notifyListeners();
+  }
+
+  Map<String, List<String>> queryFields(Task task) {
+    final date = task.scheduled == null
+        ? ''
+        : dateText(task.scheduled!.toLocal());
+    final today = dateText(DateTime.now());
+    return {
+      'title': [task.title],
+      'priority': [priority(task.priorityId)?.name ?? ''],
+      'label': task.labels,
+      'labels': task.labels,
+      'section': [task.section ?? ''],
+      'date': [
+        date,
+        if (date == today) ...['today', '@today'],
+      ],
+      'deadline': [
+        task.deadline == null ? '' : dateText(task.deadline!.toLocal()),
+      ],
+      'estimate': [task.minutes.toString()],
+      'milestone': [
+        milestones
+                    .where((m) => m['id'] == task.milestoneId)
+                    .firstOrNull?['name']
+                as String? ??
+            '',
+      ],
+      'is': task.done
+          ? ['closed', 'completed', 'done']
+          : ['open', 'unfinished'],
+    };
+  }
+
   List<Task> get unslicedVisible {
     final now = DateTime.now();
+    final projectQuery = ProjectQuery(viewQuery);
+    final project = selected.startsWith('project:');
     final result = tasks.where((t) {
-      if (t.done && !showCompleted) return false;
+      if (t.done && !showCompleted && !(project && projectQuery.includesClosed))
+        return false;
       if (selected == 'Inbox') {
         return t.projectId == null && t.scheduled == null;
       }
@@ -653,7 +743,8 @@ class WorkspaceController extends ChangeNotifier {
         return t.priorityId == selected.substring(9);
       }
       if (selected.startsWith('project:')) {
-        return t.projectId == selected.substring(8);
+        return t.projectId == selected.substring(8) &&
+            projectQuery.matches(queryFields(t));
       }
       if (selected.startsWith('milestone:')) {
         return t.milestoneId == selected.substring(10);

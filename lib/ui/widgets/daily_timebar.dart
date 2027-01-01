@@ -38,17 +38,12 @@ class _DailyTimebarState extends State<DailyTimebar> {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(
-          'DAILY TIMEBAR',
-          style: TextStyle(color: c['accent'], fontSize: 12, letterSpacing: 1),
-        ),
-        const SizedBox(height: 16),
-        Text(
           '${now.hour.toString().padLeft(2, '0')}:${now.minute.toString().padLeft(2, '0')}',
           style: TextStyle(fontSize: 29, color: c['text']),
         ),
         const SizedBox(height: 5),
         Text(
-          '${(fraction * 100).toStringAsFixed(1)}% of day',
+          '${(fraction * 100).toStringAsFixed(1)}% of today',
           style: TextStyle(color: c['muted'], fontSize: 11),
         ),
         const SizedBox(height: 20),

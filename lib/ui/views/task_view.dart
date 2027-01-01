@@ -100,6 +100,7 @@ class TaskView extends StatelessWidget {
                 children: [
                   Expanded(
                     child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
                         if (name == 'Calendar')
                           CalendarBlocks(
@@ -193,14 +194,7 @@ class TaskView extends StatelessWidget {
                   ),
                   if (name == 'Today' && box.maxWidth > 620) ...[
                     const SizedBox(width: 16),
-                    const SizedBox(
-                      width: 156,
-                      child: TerminalPane(
-                        title: 'TIME',
-                        padding: EdgeInsets.all(12),
-                        child: DailyTimebar(),
-                      ),
-                    ),
+                    const SizedBox(width: 156, child: _TodayTimebarPane()),
                   ],
                 ],
               ),
@@ -226,6 +220,16 @@ class TaskView extends StatelessWidget {
     }
     return sections;
   }
+}
+
+class _TodayTimebarPane extends StatelessWidget {
+  const _TodayTimebarPane();
+
+  @override
+  Widget build(BuildContext context) => TerminalOutline(
+    color: context.slate['border'],
+    child: const Padding(padding: EdgeInsets.all(12), child: DailyTimebar()),
+  );
 }
 
 class _ProjectSectionPanes extends StatelessWidget {

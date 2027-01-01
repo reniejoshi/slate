@@ -1,9 +1,8 @@
-import 'labeled_icon_button.dart';
-
 import 'package:flutter/material.dart';
 
 import '../../state/workspace.dart';
 import 'hex_color_field.dart';
+import 'labeled_icon_button.dart';
 import 'project_icons.dart';
 
 Future<void> showProjectActions(
@@ -69,7 +68,7 @@ class _ProjectActionsState extends State<_ProjectActions> {
 
   @override
   Widget build(BuildContext context) => AlertDialog(
-    title: Text(widget.project == null ? 'Create project' : 'Project actions'),
+    title: Text(widget.project == null ? 'Create project' : 'Edit project'),
     content: SizedBox(
       width: 360,
       child: Form(

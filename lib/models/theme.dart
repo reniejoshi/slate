@@ -13,7 +13,7 @@ const defaultColors = <String, int>{
 };
 
 const palettes = <String, Map<String, int>>{
-  'Chalk Terminal': defaultColors,
+  'Terminal': defaultColors,
   'Catppuccin Mocha': {
     'canvas': 0xff1e1e2e,
     'surface': 0xff181825,
@@ -47,7 +47,7 @@ const palettes = <String, Map<String, int>>{
     'border': 0xff434c5e,
     'accent': 0xff88c0d0,
   },
-  'Monochrome Chalk': {
+  'Monochrome': {
     'today': 0xffebcb8b,
     'overdue': 0xffbf616a,
     'canvas': 0xff151515,

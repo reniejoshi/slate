@@ -490,6 +490,7 @@ class WorkspaceController extends ChangeNotifier {
     bool allDay = false,
     String? priorityId,
     int? minutes,
+    int? blockMinutes,
   }) => putTask(
     Task(
       id: newId(),
@@ -502,6 +503,7 @@ class WorkspaceController extends ChangeNotifier {
       allDay: allDay,
       priorityId: priorityId,
       minutes: minutes,
+      blockMinutes: blockMinutes,
       order: tasks.isEmpty
           ? 0
           : atTop == true

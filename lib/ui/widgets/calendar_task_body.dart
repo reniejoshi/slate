@@ -26,6 +26,8 @@ class CalendarTaskBody extends StatelessWidget {
   final WorkspaceController workspace;
   final double height;
   final void Function(Task, String) action;
+  final bool showActions;
+  final VoidCallback? onToggleTimer;
 
   const CalendarTaskBody({
     super.key,
@@ -33,6 +35,8 @@ class CalendarTaskBody extends StatelessWidget {
     required this.workspace,
     required this.height,
     required this.action,
+    this.showActions = false,
+    this.onToggleTimer,
   });
 
   @override
@@ -45,7 +49,8 @@ class CalendarTaskBody extends StatelessWidget {
       builder: (context, constraints) {
         final showTime = height >= 48 && constraints.maxHeight >= 30;
         final showFields = height >= 100 && constraints.maxHeight >= 75;
-        final showActions = height >= 32 && constraints.maxWidth >= 80;
+        final showRowActions =
+            showActions && height >= 32 && constraints.maxWidth >= 80;
         return Draggable<Task>(
           data: task,
           dragAnchorStrategy: _calendarDragAnchor,
@@ -104,7 +109,23 @@ class CalendarTaskBody extends StatelessWidget {
                               ),
                             ),
                           ),
-                          if (showActions)
+                          if (showRowActions && onToggleTimer != null)
+                            Semantics(
+                              label: 'Toggle timer',
+                              button: true,
+                              child: GestureDetector(
+                                onTap: onToggleTimer,
+                                child: Padding(
+                                  padding: const EdgeInsets.only(left: 4),
+                                  child: Icon(
+                                    Icons.play_arrow,
+                                    size: 15,
+                                    color: colors['muted'],
+                                  ),
+                                ),
+                              ),
+                            ),
+                          if (showRowActions)
                             Semantics(
                               label: 'Task actions',
                               button: true,

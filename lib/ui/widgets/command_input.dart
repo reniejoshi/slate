@@ -14,6 +14,7 @@ class CommandInput extends StatefulWidget {
   final String? projectId, section, milestoneId, priorityId;
   final DateTime? scheduled;
   final bool scheduledAllDay;
+  final int? blockMinutes;
   final bool? atTop;
   final bool autofocus;
   final FocusNode? focusNode;
@@ -27,6 +28,7 @@ class CommandInput extends StatefulWidget {
     this.priorityId,
     this.scheduled,
     this.scheduledAllDay = true,
+    this.blockMinutes,
     this.atTop,
     this.autofocus = false,
     this.focusNode,
@@ -108,6 +110,7 @@ class _CommandInputState extends State<CommandInput> {
         title,
         priorityId: capture.priorityId ?? widget.priorityId,
         minutes: capture.minutes,
+        blockMinutes: widget.blockMinutes,
         atTop: widget.atTop,
         section: widget.section,
         milestoneId: widget.milestoneId,

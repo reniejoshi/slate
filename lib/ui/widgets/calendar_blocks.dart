@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -20,11 +22,13 @@ class CalendarBlocks extends StatefulWidget {
   final WorkspaceController workspace;
   final Widget Function(Task) taskRow;
   final void Function(Task, String) action;
+  final Future<void> Function(Task) toggleTimer;
   const CalendarBlocks({
     super.key,
     required this.workspace,
     required this.taskRow,
     required this.action,
+    required this.toggleTimer,
   });
 
   @override
@@ -34,6 +38,7 @@ class CalendarBlocks extends StatefulWidget {
 class _CalendarBlocksState extends State<CalendarBlocks> {
   DateTime day = DateTime.now();
   CalendarPeriod period = CalendarPeriod.day;
+  bool overdueExpanded = false;
 
   void changePeriod(int offset) {
     final editing = widget.workspace.editingTaskId;
@@ -94,77 +99,103 @@ class _CalendarBlocksState extends State<CalendarBlocks> {
     final dayTasks = tasks
         .where((t) => sameDay(t.scheduled!.toLocal(), day))
         .toList();
+    final unscheduled = widget.workspace.tasks
+        .where(
+          (t) =>
+              !t.done &&
+              (t.scheduled == null ||
+                  (t.allDay && sameDay(t.scheduled!.toLocal(), day))),
+        )
+        .toList();
+    final dateToolbar = Wrap(
+      crossAxisAlignment: WrapCrossAlignment.center,
+      spacing: 2,
+      children: [
+        LabeledIconButton(
+          label: 'Previous ${period.name}',
+          onPressed: () => changePeriod(-1),
+          icon: const Icon(Icons.chevron_left),
+        ),
+        Text(periodTitle, textAlign: TextAlign.center),
+        LabeledIconButton(
+          label: 'Next ${period.name}',
+          onPressed: () => changePeriod(1),
+          icon: const Icon(Icons.chevron_right),
+        ),
+        TextButton(
+          onPressed: () {
+            final editing = widget.workspace.editingTaskId;
+            if (editing != null) widget.workspace.endTaskEdit(editing);
+            setState(() => day = today);
+          },
+          child: const Text('Today'),
+        ),
+        SegmentedButton<CalendarPeriod>(
+          showSelectedIcon: false,
+          style: const ButtonStyle(
+            visualDensity: VisualDensity.compact,
+            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+          ),
+          segments: const [
+            ButtonSegment(value: CalendarPeriod.day, label: Text('Day')),
+            ButtonSegment(value: CalendarPeriod.week, label: Text('Week')),
+            ButtonSegment(value: CalendarPeriod.month, label: Text('Month')),
+          ],
+          selected: {period},
+          onSelectionChanged: (selection) {
+            final editing = widget.workspace.editingTaskId;
+            if (editing != null) widget.workspace.endTaskEdit(editing);
+            setState(() => period = selection.first);
+          },
+        ),
+      ],
+    );
     return Column(
       children: [
-        TerminalPane(
-          title: 'OVERDUE',
-          child: Column(
-            children: [
-              if (overdue.isEmpty)
-                Text(
-                  'No overdue tasks',
-                  style: TextStyle(color: context.slate['muted']),
+        Row(
+          children: [
+            Expanded(
+              child: TextButton(
+                style: TextButton.styleFrom(
+                  alignment: Alignment.centerLeft,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 4,
+                  ),
                 ),
-              for (final task in overdue) widget.taskRow(task),
-            ],
-          ),
+                onPressed: () =>
+                    setState(() => overdueExpanded = !overdueExpanded),
+                child: Row(
+                  children: [
+                    Icon(
+                      overdueExpanded ? Icons.expand_less : Icons.expand_more,
+                      size: 16,
+                    ),
+                    const SizedBox(width: 4),
+                    Text('OVERDUE · ${overdue.length}'),
+                  ],
+                ),
+              ),
+            ),
+          ],
         ),
-        const SizedBox(height: 16),
+        if (overdueExpanded && overdue.isNotEmpty)
+          ConstrainedBox(
+            constraints: const BoxConstraints(maxHeight: 150),
+            child: SingleChildScrollView(
+              child: Column(
+                children: [for (final task in overdue) widget.taskRow(task)],
+              ),
+            ),
+          ),
+        const SizedBox(height: 6),
         TerminalPane(
           title: 'CALENDAR',
+          trailing: dateToolbar,
           child: Column(
             children: [
-              Wrap(
-                alignment: WrapAlignment.center,
-                crossAxisAlignment: WrapCrossAlignment.center,
-                children: [
-                  LabeledIconButton(
-                    label: 'Previous ${period.name}',
-                    onPressed: () => changePeriod(-1),
-                    icon: const Icon(Icons.chevron_left),
-                  ),
-                  Text(periodTitle, textAlign: TextAlign.center),
-                  LabeledIconButton(
-                    label: 'Next ${period.name}',
-                    onPressed: () => changePeriod(1),
-                    icon: const Icon(Icons.chevron_right),
-                  ),
-                  TextButton(
-                    onPressed: () {
-                      final editing = widget.workspace.editingTaskId;
-                      if (editing != null)
-                        widget.workspace.endTaskEdit(editing);
-                      setState(() => day = today);
-                    },
-                    child: const Text('Today'),
-                  ),
-                  SegmentedButton<CalendarPeriod>(
-                    showSelectedIcon: false,
-                    segments: const [
-                      ButtonSegment(
-                        value: CalendarPeriod.day,
-                        label: Text('Day'),
-                      ),
-                      ButtonSegment(
-                        value: CalendarPeriod.week,
-                        label: Text('Week'),
-                      ),
-                      ButtonSegment(
-                        value: CalendarPeriod.month,
-                        label: Text('Month'),
-                      ),
-                    ],
-                    selected: {period},
-                    onSelectionChanged: (selection) {
-                      final editing = widget.workspace.editingTaskId;
-                      if (editing != null)
-                        widget.workspace.endTaskEdit(editing);
-                      setState(() => period = selection.first);
-                    },
-                  ),
-                ],
-              ),
-              const SizedBox(height: 12),
+              if (unscheduled.isNotEmpty)
+                _UnscheduledStrip(tasks: unscheduled, taskRow: widget.taskRow),
               if (period != CalendarPeriod.day)
                 CalendarPeriodView(
                   day: day,
@@ -174,13 +205,12 @@ class _CalendarBlocksState extends State<CalendarBlocks> {
                   openDay: (date) => openDay(date),
                 )
               else ...[
-                for (final task in dayTasks.where((t) => t.allDay))
-                  widget.taskRow(task),
                 _DayTimeline(
                   day: day,
                   tasks: dayTasks.where((t) => !t.allDay).toList(),
                   workspace: widget.workspace,
                   action: widget.action,
+                  toggleTimer: widget.toggleTimer,
                 ),
               ],
             ],
@@ -191,16 +221,52 @@ class _CalendarBlocksState extends State<CalendarBlocks> {
   }
 }
 
+class _UnscheduledStrip extends StatelessWidget {
+  final List<Task> tasks;
+  final Widget Function(Task) taskRow;
+
+  const _UnscheduledStrip({required this.tasks, required this.taskRow});
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.fromLTRB(0, 0, 0, 10),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Padding(
+          padding: const EdgeInsets.only(bottom: 5),
+          child: Text(
+            'ALL-DAY / UNSCHEDULED FOR DATE · ${tasks.length}',
+            style: TextStyle(
+              color: context.slate['muted'],
+              fontSize: 10,
+              letterSpacing: 0.6,
+            ),
+          ),
+        ),
+        ConstrainedBox(
+          constraints: const BoxConstraints(maxHeight: 150),
+          child: SingleChildScrollView(
+            child: Column(children: [for (final task in tasks) taskRow(task)]),
+          ),
+        ),
+      ],
+    ),
+  );
+}
+
 class _DayTimeline extends StatefulWidget {
   final DateTime day;
   final List<Task> tasks;
   final WorkspaceController workspace;
   final void Function(Task, String) action;
+  final Future<void> Function(Task) toggleTimer;
   const _DayTimeline({
     required this.day,
     required this.tasks,
     required this.workspace,
     required this.action,
+    required this.toggleTimer,
   });
 
   @override
@@ -211,19 +277,44 @@ class _DayTimelineState extends State<_DayTimeline> {
   final timelineKey = GlobalKey();
   final preview = ValueNotifier<({int minute, int duration})?>(null);
   final draftFocus = FocusNode();
+  final timelineScroll = ScrollController();
+  Timer? clockTimer;
   DateTime? draftTime;
+  int? draftDuration;
+  int? paintStart;
+  int? paintingPointer;
+
+  @override
+  void initState() {
+    super.initState();
+    clockTimer = Timer.periodic(const Duration(minutes: 1), (_) {
+      if (mounted && sameDay(widget.day, DateTime.now())) setState(() {});
+    });
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && timelineScroll.hasClients) {
+        timelineScroll.jumpTo(7 * _hourHeight);
+      }
+    });
+  }
 
   @override
   void didUpdateWidget(covariant _DayTimeline oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (!sameDay(oldWidget.day, widget.day)) draftTime = null;
+    if (!sameDay(oldWidget.day, widget.day)) {
+      draftTime = null;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && timelineScroll.hasClients) {
+          timelineScroll.jumpTo(7 * _hourHeight);
+        }
+      });
+    }
   }
 
   ({int minute, int duration})? dropPosition(DragTargetDetails<Task> details) {
     final box = timelineKey.currentContext?.findRenderObject();
     if (box is! RenderBox || !box.hasSize) return null;
     final local = box.globalToLocal(details.offset);
-    final duration = (details.data.blockMinutes ?? details.data.minutes ?? 1)
+    final duration = (details.data.blockMinutes ?? details.data.minutes ?? 30)
         .clamp(1, 1440);
     final lastStart = ((1440 - duration) ~/ 15) * 15;
     final minute = ((local.dy / _minuteHeight / 15).round() * 15).clamp(
@@ -238,21 +329,68 @@ class _DayTimelineState extends State<_DayTimeline> {
     if (position != preview.value) preview.value = position;
   }
 
+  int minuteAt(Offset point) {
+    final minute = (point.dy / _minuteHeight / 15).floor() * 15;
+    return minute.clamp(0, 1425);
+  }
+
   void createTask(TapUpDetails details) {
     final point = details.localPosition;
     if (point.dx < _gutter) return;
-    final minute = ((point.dy / _minuteHeight ~/ 15) * 15).clamp(0, 1425);
+    final minute = minuteAt(point);
     final day = widget.day;
-    setState(
-      () => draftTime = DateTime(day.year, day.month, day.day, 0, minute),
-    );
+    setState(() {
+      draftTime = DateTime(day.year, day.month, day.day, 0, minute);
+      draftDuration = 30;
+    });
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && draftTime != null) draftFocus.requestFocus();
+    });
+  }
+
+  void startPaint(PointerDownEvent event) {
+    if (event.localPosition.dx < _gutter) return;
+    paintingPointer = event.pointer;
+    paintStart = minuteAt(event.localPosition);
+    preview.value = (minute: paintStart!, duration: 15);
+  }
+
+  void updatePaint(PointerMoveEvent event) {
+    if (paintingPointer != event.pointer || paintStart == null) return;
+    final box = timelineKey.currentContext?.findRenderObject();
+    if (box is! RenderBox || !box.hasSize) return;
+    final local = box.globalToLocal(event.position);
+    final current = minuteAt(local);
+    final start = current < paintStart! ? current : paintStart!;
+    final end = (current > paintStart! ? current : paintStart!) + 15;
+    final clippedEnd = end.clamp(start + 15, 1440);
+    preview.value = (minute: start, duration: clippedEnd - start);
+  }
+
+  void finishPaint(PointerEvent event) {
+    if (paintingPointer != event.pointer) return;
+    paintingPointer = null;
+    final painted = preview.value;
+    paintStart = null;
+    preview.value = null;
+    if (painted == null) return;
+    final day = widget.day;
+    setState(() {
+      draftTime = DateTime(day.year, day.month, day.day, 0, painted.minute);
+      draftDuration = painted.duration;
+    });
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted && draftTime != null) draftFocus.requestFocus();
     });
   }
 
   void closeDraft() {
-    if (mounted) setState(() => draftTime = null);
+    if (mounted) {
+      setState(() {
+        draftTime = null;
+        draftDuration = null;
+      });
+    }
   }
 
   Future<void> accept(DragTargetDetails<Task> details) async {
@@ -269,6 +407,7 @@ class _DayTimelineState extends State<_DayTimeline> {
         position.minute,
       ).toIso8601String(),
       'allDay': false,
+      'blockMinutes': position.duration,
     });
   }
 
@@ -276,6 +415,8 @@ class _DayTimelineState extends State<_DayTimeline> {
   void dispose() {
     draftFocus.dispose();
     preview.dispose();
+    timelineScroll.dispose();
+    clockTimer?.cancel();
     super.dispose();
   }
 
@@ -294,88 +435,150 @@ class _DayTimelineState extends State<_DayTimeline> {
         onLeave: (_) => preview.value = null,
         onAcceptWithDetails: accept,
         builder: (context, candidates, rejected) => SizedBox(
-          key: timelineKey,
-          height: _hourHeight * 24,
-          child: Stack(
-            children: [
-              GestureDetector(
-                behavior: HitTestBehavior.opaque,
-                onSecondaryTapUp: createTask,
-                child: const _TimeGrid(),
-              ),
-              for (final block in _placeBlocks(widget.tasks))
-                _CalendarBlock(
-                  key: ValueKey(block.task.id),
-                  block: block,
-                  left: _gutter + width * block.lane / block.lanes,
-                  width: width / block.lanes,
-                  workspace: widget.workspace,
-                  action: widget.action,
-                ),
-              ValueListenableBuilder<({int minute, int duration})?>(
-                valueListenable: preview,
-                builder: (context, position, _) {
-                  if (position == null) return const SizedBox.shrink();
-                  return Positioned(
-                    left: _gutter,
-                    right: 0,
-                    top: position.minute * _minuteHeight,
-                    height: (position.duration * _minuteHeight).clamp(
-                      1.0,
-                      (_hourHeight * 24) - position.minute * _minuteHeight,
+          height: 620,
+          child: Scrollbar(
+            controller: timelineScroll,
+            thumbVisibility: true,
+            child: SingleChildScrollView(
+              controller: timelineScroll,
+              child: SizedBox(
+                key: timelineKey,
+                height: _hourHeight * 24,
+                child: Stack(
+                  children: [
+                    GestureDetector(
+                      behavior: HitTestBehavior.opaque,
+                      onSecondaryTapUp: createTask,
+                      child: Listener(
+                        behavior: HitTestBehavior.opaque,
+                        onPointerDown: startPaint,
+                        onPointerMove: updatePaint,
+                        onPointerUp: finishPaint,
+                        onPointerCancel: (event) {
+                          if (paintingPointer == event.pointer) {
+                            paintingPointer = null;
+                            paintStart = null;
+                            preview.value = null;
+                          }
+                        },
+                        child: const _TimeGrid(),
+                      ),
                     ),
-                    child: IgnorePointer(
-                      child: DecoratedBox(
-                        decoration: BoxDecoration(
-                          color: context.slate['accent'].withValues(
-                            alpha: 0.18,
+                    for (final block in _placeBlocks(widget.tasks))
+                      _CalendarBlock(
+                        key: ValueKey(block.task.id),
+                        block: block,
+                        left: _gutter + width * block.lane / block.lanes,
+                        width: width / block.lanes,
+                        workspace: widget.workspace,
+                        action: widget.action,
+                        toggleTimer: widget.toggleTimer,
+                      ),
+                    ValueListenableBuilder<({int minute, int duration})?>(
+                      valueListenable: preview,
+                      builder: (context, position, _) {
+                        if (position == null) return const SizedBox.shrink();
+                        return Positioned(
+                          left: _gutter,
+                          right: 0,
+                          top: position.minute * _minuteHeight,
+                          height: (position.duration * _minuteHeight).clamp(
+                            1.0,
+                            (_hourHeight * 24) -
+                                position.minute * _minuteHeight,
                           ),
-                          border: Border.all(color: context.slate['accent']),
-                        ),
-                      ),
+                          child: IgnorePointer(
+                            child: DecoratedBox(
+                              decoration: BoxDecoration(
+                                color: context.slate['accent'].withValues(
+                                  alpha: 0.18,
+                                ),
+                                border: Border.all(
+                                  color: context.slate['accent'],
+                                ),
+                              ),
+                              child: Center(
+                                child: Text(
+                                  '${position.duration}m',
+                                  style: TextStyle(
+                                    color: context.slate['accent'],
+                                    fontSize: 10,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                        );
+                      },
                     ),
-                  );
-                },
-              ),
-              if (draftTime != null)
-                Positioned(
-                  left: _gutter,
-                  right: 0,
-                  top:
-                      (((draftTime!.hour * 60 + draftTime!.minute) *
-                              _minuteHeight)
-                          .clamp(0.0, _hourHeight * 24 - 160)),
-                  child: _CalendarDraft(
-                    workspace: widget.workspace,
-                    scheduled: draftTime!,
-                    focus: draftFocus,
-                    close: closeDraft,
-                  ),
-                ),
-              if (editing != null)
-                Positioned(
-                  left: _gutter,
-                  width: width.clamp(0.0, 420.0),
-                  top:
-                      (((editing.scheduled!.hour * 60 +
-                                  editing.scheduled!.minute) *
-                              _minuteHeight)
-                          .clamp(0.0, _hourHeight * 24 - 500)),
-                  child: Material(
-                    color: context.slate['surface'],
-                    child: ConstrainedBox(
-                      constraints: const BoxConstraints(maxHeight: 500),
-                      child: SingleChildScrollView(
-                        child: TaskInlineEditor(
-                          key: ValueKey(editing.id),
-                          task: editing,
+                    if (draftTime != null)
+                      Positioned(
+                        left: _gutter,
+                        right: 0,
+                        top:
+                            (((draftTime!.hour * 60 + draftTime!.minute) *
+                                    _minuteHeight)
+                                .clamp(0.0, _hourHeight * 24 - 160)),
+                        child: _CalendarDraft(
                           workspace: widget.workspace,
+                          scheduled: draftTime!,
+                          duration: draftDuration ?? 30,
+                          focus: draftFocus,
+                          close: closeDraft,
                         ),
                       ),
-                    ),
-                  ),
+                    if (editing != null)
+                      Positioned(
+                        left: _gutter,
+                        width: width.clamp(0.0, 420.0),
+                        top:
+                            (((editing.scheduled!.hour * 60 +
+                                        editing.scheduled!.minute) *
+                                    _minuteHeight)
+                                .clamp(0.0, _hourHeight * 24 - 500)),
+                        child: Material(
+                          color: context.slate['surface'],
+                          child: ConstrainedBox(
+                            constraints: const BoxConstraints(maxHeight: 500),
+                            child: SingleChildScrollView(
+                              child: TaskInlineEditor(
+                                key: ValueKey(editing.id),
+                                task: editing,
+                                workspace: widget.workspace,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    if (sameDay(widget.day, DateTime.now()))
+                      Positioned(
+                        left: _gutter,
+                        right: 0,
+                        top:
+                            (DateTime.now().hour * 60 + DateTime.now().minute) *
+                            _minuteHeight,
+                        height: 2,
+                        child: IgnorePointer(
+                          child: DecoratedBox(
+                            decoration: BoxDecoration(
+                              color: context.slate['today'],
+                              boxShadow: [
+                                BoxShadow(
+                                  color: context.slate['today'].withValues(
+                                    alpha: 0.35,
+                                  ),
+                                  blurRadius: 4,
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                  ],
                 ),
-            ],
+              ),
+            ),
           ),
         ),
       );
@@ -386,11 +589,13 @@ class _DayTimelineState extends State<_DayTimeline> {
 class _CalendarDraft extends StatelessWidget {
   final WorkspaceController workspace;
   final DateTime scheduled;
+  final int duration;
   final FocusNode focus;
   final VoidCallback close;
   const _CalendarDraft({
     required this.workspace,
     required this.scheduled,
+    required this.duration,
     required this.focus,
     required this.close,
   });
@@ -417,7 +622,7 @@ class _CalendarDraft extends StatelessWidget {
               children: [
                 Expanded(
                   child: Text(
-                    "${scheduled.hour.toString().padLeft(2, '0')}:${scheduled.minute.toString().padLeft(2, '0')}",
+                    "${scheduled.hour.toString().padLeft(2, '0')}:${scheduled.minute.toString().padLeft(2, '0')} · ${duration}m",
                     style: TextStyle(
                       color: context.slate['muted'],
                       fontSize: 11,
@@ -435,6 +640,7 @@ class _CalendarDraft extends StatelessWidget {
               workspace: workspace,
               scheduled: scheduled,
               scheduledAllDay: false,
+              blockMinutes: duration,
               focusNode: focus,
               onAdded: close,
             ),
@@ -517,7 +723,7 @@ List<_PlacedBlock> _placeBlocks(List<Task> tasks) {
 
   for (final task in ordered) {
     final start = task.scheduled!.hour * 60 + task.scheduled!.minute;
-    final duration = (task.blockMinutes ?? task.minutes ?? 1).clamp(
+    final duration = (task.blockMinutes ?? task.minutes ?? 30).clamp(
       1,
       1440 - start,
     );
@@ -546,6 +752,7 @@ class _CalendarBlock extends StatefulWidget {
   final double left, width;
   final WorkspaceController workspace;
   final void Function(Task, String) action;
+  final Future<void> Function(Task) toggleTimer;
 
   const _CalendarBlock({
     super.key,
@@ -554,6 +761,7 @@ class _CalendarBlock extends StatefulWidget {
     required this.width,
     required this.workspace,
     required this.action,
+    required this.toggleTimer,
   });
 
   @override
@@ -563,9 +771,41 @@ class _CalendarBlock extends StatefulWidget {
 class _CalendarBlockState extends State<_CalendarBlock> {
   double? dragStart, dragEnd;
   ({int start, int end})? pending;
+  bool hovering = false, focused = false;
 
   Task get task => widget.block.task;
   int get duration => widget.block.end - widget.block.start;
+
+  KeyEventResult handleKey(FocusNode node, KeyEvent event) {
+    if (event is! KeyDownEvent) return KeyEventResult.ignored;
+    final key = event.logicalKey;
+    if (key != LogicalKeyboardKey.arrowUp &&
+        key != LogicalKeyboardKey.arrowDown) {
+      return KeyEventResult.ignored;
+    }
+    final change = key == LogicalKeyboardKey.arrowUp ? -15 : 15;
+    final start = task.scheduled!.toLocal();
+    final oldStart = start.hour * 60 + start.minute;
+    final oldDuration = task.blockMinutes ?? task.minutes ?? 15;
+    if (HardwareKeyboard.instance.isShiftPressed) {
+      final nextDuration = (oldDuration + change).clamp(15, 1440 - oldStart);
+      if (nextDuration == oldDuration) return KeyEventResult.handled;
+      widget.workspace.edit(task, {'blockMinutes': nextDuration});
+    } else {
+      final nextStart = (oldStart + change).clamp(0, 1440 - oldDuration);
+      if (nextStart == oldStart) return KeyEventResult.handled;
+      widget.workspace.edit(task, {
+        'scheduled': DateTime(
+          start.year,
+          start.month,
+          start.day,
+          nextStart ~/ 60,
+          nextStart % 60,
+        ).toIso8601String(),
+      });
+    }
+    return KeyEventResult.handled;
+  }
 
   @override
   void didUpdateWidget(covariant _CalendarBlock oldWidget) {
@@ -677,44 +917,61 @@ class _CalendarBlockState extends State<_CalendarBlock> {
       width: widget.width,
       top: top,
       height: height,
-      child: MouseRegion(
-        onEnter: (_) => widget.workspace.hoveredTaskId = task.id,
-        onExit: (_) {
-          if (widget.workspace.hoveredTaskId == task.id) {
-            widget.workspace.hoveredTaskId = null;
-          }
-        },
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 2),
-          child: CalendarTaskSurface(
-            color: accent,
-            padding: EdgeInsets.zero,
-            child: Stack(
-              children: [
-                Positioned.fill(
-                  child: Padding(
-                    padding: EdgeInsets.fromLTRB(5, edgeExtent, 2, edgeExtent),
-                    child: CalendarTaskBody(
-                      task: task,
-                      workspace: widget.workspace,
-                      height: height,
-                      action: widget.action,
+      child: Focus(
+        onFocusChange: (value) => setState(() => focused = value),
+        onKeyEvent: handleKey,
+        child: MouseRegion(
+          onEnter: (_) {
+            setState(() => hovering = true);
+            widget.workspace.hoveredTaskId = task.id;
+          },
+          onExit: (_) {
+            setState(() => hovering = false);
+            if (widget.workspace.hoveredTaskId == task.id) {
+              widget.workspace.hoveredTaskId = null;
+            }
+          },
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 2),
+            child: CalendarTaskSurface(
+              color: accent,
+              padding: EdgeInsets.zero,
+              child: Stack(
+                children: [
+                  Positioned.fill(
+                    child: Padding(
+                      padding: EdgeInsets.fromLTRB(
+                        5,
+                        edgeExtent,
+                        2,
+                        edgeExtent,
+                      ),
+                      child: CalendarTaskBody(
+                        task: task,
+                        workspace: widget.workspace,
+                        height: height,
+                        action: widget.action,
+                        showActions: hovering || focused,
+                        onToggleTimer: () {
+                          widget.toggleTimer(task);
+                        },
+                      ),
                     ),
                   ),
-                ),
-                Positioned(
-                  top: 0,
-                  left: 0,
-                  right: 0,
-                  child: resizeEdge(fromTop: true, extent: edgeExtent),
-                ),
-                Positioned(
-                  bottom: 0,
-                  left: 0,
-                  right: 0,
-                  child: resizeEdge(fromTop: false, extent: edgeExtent),
-                ),
-              ],
+                  Positioned(
+                    top: 0,
+                    left: 0,
+                    right: 0,
+                    child: resizeEdge(fromTop: true, extent: edgeExtent),
+                  ),
+                  Positioned(
+                    bottom: 0,
+                    left: 0,
+                    right: 0,
+                    child: resizeEdge(fromTop: false, extent: edgeExtent),
+                  ),
+                ],
+              ),
             ),
           ),
         ),

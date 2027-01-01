@@ -106,6 +106,7 @@ class TaskView extends StatelessWidget {
                           CalendarBlocks(
                             workspace: workspace,
                             action: action,
+                            toggleTimer: (task) => timer.toggle(task),
                             taskRow: (t) => TaskRow(
                               task: t,
                               workspace: workspace,

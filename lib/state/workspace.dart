@@ -190,6 +190,16 @@ class WorkspaceController extends ChangeNotifier {
   String projectName(String? id) =>
       projects.where((p) => p['id'] == id).firstOrNull?['name'] as String? ??
       '';
+
+  Color? projectColor(String? id) {
+    if (id == null) return null;
+    final project = projects.where((p) => p['id'] == id).firstOrNull;
+    final hex = (project?['color'] as String?)?.trim().replaceFirst('#', '');
+    if (hex == null || hex.length != 6) return null;
+    final rgb = int.tryParse(hex, radix: 16);
+    return rgb == null ? null : Color(0xff000000 | rgb);
+  }
+
   void navigate(String name) {
     _visit(name, null);
   }

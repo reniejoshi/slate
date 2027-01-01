@@ -9,6 +9,8 @@ import 'command_input.dart';
 import 'terminal_pane.dart';
 import 'task_inline_editor.dart';
 import 'labeled_icon_button.dart';
+import 'calendar_period_view.dart';
+import 'calendar_task_surface.dart';
 
 const _hourHeight = 80.0;
 const _minuteHeight = _hourHeight / 60;
@@ -31,11 +33,42 @@ class CalendarBlocks extends StatefulWidget {
 
 class _CalendarBlocksState extends State<CalendarBlocks> {
   DateTime day = DateTime.now();
+  CalendarPeriod period = CalendarPeriod.day;
 
-  void changeDay(int offset) {
+  void changePeriod(int offset) {
     final editing = widget.workspace.editingTaskId;
     if (editing != null) widget.workspace.endTaskEdit(editing);
-    setState(() => day = DateTime(day.year, day.month, day.day + offset));
+    setState(() {
+      day = switch (period) {
+        CalendarPeriod.day => DateTime(day.year, day.month, day.day + offset),
+        CalendarPeriod.week => DateTime(
+          day.year,
+          day.month,
+          day.day + offset * 7,
+        ),
+        CalendarPeriod.month => DateTime(day.year, day.month + offset, 1),
+      };
+    });
+  }
+
+  void openDay(DateTime date, {Task? task}) {
+    setState(() {
+      day = date;
+      period = CalendarPeriod.day;
+    });
+    if (task != null) widget.action(task, 'edit');
+  }
+
+  String get periodTitle {
+    if (period == CalendarPeriod.month) {
+      return '${calendarMonths[day.month - 1]} ${day.year}';
+    }
+    if (period == CalendarPeriod.week) {
+      final start = calendarWeekStart(day);
+      final end = DateTime(start.year, start.month, start.day + 6);
+      return '${dateText(start)} — ${dateText(end)}';
+    }
+    return dateText(day);
   }
 
   @override
@@ -44,7 +77,7 @@ class _CalendarBlocksState extends State<CalendarBlocks> {
     final task = widget.workspace.tasks
         .where((t) => t.id == widget.workspace.editingTaskId)
         .firstOrNull;
-    if (task?.scheduled != null) day = task!.scheduled!;
+    if (task?.scheduled != null) day = task!.scheduled!.toLocal();
   }
 
   @override
@@ -57,52 +90,101 @@ class _CalendarBlocksState extends State<CalendarBlocks> {
     final overdue = tasks
         .where((t) => t.scheduled!.isBefore(midnight))
         .toList();
-    final dayTasks = tasks.where((t) => sameDay(t.scheduled!, day)).toList();
+    final dayTasks = tasks
+        .where((t) => sameDay(t.scheduled!.toLocal(), day))
+        .toList();
     return Column(
       children: [
-        TerminalPane(
-          title: 'OVERDUE',
-          child: Column(
-            children: [
-              if (overdue.isEmpty)
-                Text(
-                  'No overdue tasks',
-                  style: TextStyle(color: context.slate['muted']),
-                ),
-              for (final task in overdue) widget.taskRow(task),
-            ],
+        if (period == CalendarPeriod.day) ...[
+          TerminalPane(
+            title: 'OVERDUE',
+            child: Column(
+              children: [
+                if (overdue.isEmpty)
+                  Text(
+                    'No overdue tasks',
+                    style: TextStyle(color: context.slate['muted']),
+                  ),
+                for (final task in overdue) widget.taskRow(task),
+              ],
+            ),
           ),
-        ),
-        const SizedBox(height: 16),
+          const SizedBox(height: 16),
+        ],
         TerminalPane(
           title: 'CALENDAR',
           child: Column(
             children: [
-              Row(
+              Wrap(
+                alignment: WrapAlignment.center,
+                crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
                   LabeledIconButton(
-                    label: 'Previous day',
-                    onPressed: () => changeDay(-1),
+                    label: 'Previous ${period.name}',
+                    onPressed: () => changePeriod(-1),
                     icon: const Icon(Icons.chevron_left),
                   ),
-                  Expanded(
-                    child: Text(dateText(day), textAlign: TextAlign.center),
-                  ),
+                  Text(periodTitle, textAlign: TextAlign.center),
                   LabeledIconButton(
-                    label: 'Next day',
-                    onPressed: () => changeDay(1),
+                    label: 'Next ${period.name}',
+                    onPressed: () => changePeriod(1),
                     icon: const Icon(Icons.chevron_right),
+                  ),
+                  TextButton(
+                    onPressed: () {
+                      final editing = widget.workspace.editingTaskId;
+                      if (editing != null)
+                        widget.workspace.endTaskEdit(editing);
+                      setState(() => day = today);
+                    },
+                    child: const Text('Today'),
+                  ),
+                  SegmentedButton<CalendarPeriod>(
+                    showSelectedIcon: false,
+                    segments: const [
+                      ButtonSegment(
+                        value: CalendarPeriod.day,
+                        label: Text('Day'),
+                      ),
+                      ButtonSegment(
+                        value: CalendarPeriod.week,
+                        label: Text('Week'),
+                      ),
+                      ButtonSegment(
+                        value: CalendarPeriod.month,
+                        label: Text('Month'),
+                      ),
+                    ],
+                    selected: {period},
+                    onSelectionChanged: (selection) {
+                      final editing = widget.workspace.editingTaskId;
+                      if (editing != null)
+                        widget.workspace.endTaskEdit(editing);
+                      setState(() => period = selection.first);
+                    },
                   ),
                 ],
               ),
-              for (final task in dayTasks.where((t) => t.allDay))
-                widget.taskRow(task),
-              _DayTimeline(
-                day: day,
-                tasks: dayTasks.where((t) => !t.allDay).toList(),
-                workspace: widget.workspace,
-                action: widget.action,
-              ),
+              const SizedBox(height: 12),
+              if (period != CalendarPeriod.day)
+                CalendarPeriodView(
+                  day: day,
+                  period: period,
+                  tasks: tasks.toList(),
+                  workspace: widget.workspace,
+                  openDay: (date) => openDay(date),
+                  editTask: (task) => openDay(task.scheduled!, task: task),
+                )
+              else ...[
+                for (final task in dayTasks.where((t) => t.allDay))
+                  widget.taskRow(task),
+                _DayTimeline(
+                  day: day,
+                  tasks: dayTasks.where((t) => !t.allDay).toList(),
+                  workspace: widget.workspace,
+                  action: widget.action,
+                ),
+              ],
             ],
           ),
         ),
@@ -583,9 +665,7 @@ class _CalendarBlockState extends State<_CalendarBlock> {
 
   @override
   Widget build(BuildContext context) {
-    final colors = context.slate;
-    final priority = widget.workspace.priority(task.priorityId);
-    final accent = priority == null ? colors['accent'] : Color(priority.color);
+    final accent = calendarTaskColor(context, widget.workspace, task);
     final start = dragStart ?? widget.block.start.toDouble();
     final end = dragEnd ?? widget.block.end.toDouble();
     final top = (start * _minuteHeight).clamp(0.0, _hourHeight * 24 - 16);
@@ -608,16 +688,14 @@ class _CalendarBlockState extends State<_CalendarBlock> {
         },
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 2),
-          child: Container(
-            decoration: BoxDecoration(
-              color: colors['highlight'],
-              border: Border.all(color: accent),
-            ),
+          child: CalendarTaskSurface(
+            color: accent,
+            padding: EdgeInsets.zero,
             child: Stack(
               children: [
                 Positioned.fill(
                   child: Padding(
-                    padding: EdgeInsets.symmetric(vertical: edgeExtent),
+                    padding: EdgeInsets.fromLTRB(5, edgeExtent, 2, edgeExtent),
                     child: CalendarTaskBody(
                       task: task,
                       workspace: widget.workspace,

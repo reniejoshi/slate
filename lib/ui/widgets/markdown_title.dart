@@ -17,7 +17,13 @@ class _UnderlineSyntax extends md.InlineSyntax {
 class MarkdownTitle extends StatefulWidget {
   final String title;
   final TextStyle style;
-  const MarkdownTitle(this.title, {super.key, required this.style});
+  final int? maxLines;
+  const MarkdownTitle(
+    this.title, {
+    super.key,
+    required this.style,
+    this.maxLines,
+  });
 
   @override
   State<MarkdownTitle> createState() => _MarkdownTitleState();
@@ -98,6 +104,8 @@ class _MarkdownTitleState extends State<MarkdownTitle> {
             .map((node) => span(node))
             .toList(),
       ),
+      maxLines: widget.maxLines,
+      overflow: widget.maxLines == null ? null : TextOverflow.ellipsis,
     );
   }
 }

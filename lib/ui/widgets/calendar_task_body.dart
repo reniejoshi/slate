@@ -1,3 +1,5 @@
+import 'calendar_task_surface.dart';
+
 import 'package:flutter/material.dart';
 
 import '../../models/task.dart';
@@ -36,88 +38,114 @@ class CalendarTaskBody extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.slate;
+    final time = calendarTaskTime(task);
+    final project = workspace.projectName(task.projectId);
+    final priority = workspace.priority(task.priorityId);
     return LayoutBuilder(
       builder: (context, constraints) {
-        final showFields = height >= 56;
-        final showPriority =
-            !showFields && height >= 34 && constraints.maxWidth >= 150;
-        final priority = workspace.priority(task.priorityId);
-        return Column(
-          children: [
-            Expanded(
-              child: Row(
-                children: [
-                  Expanded(
-                    child: Draggable<Task>(
-                      data: task,
-                      dragAnchorStrategy: _calendarDragAnchor,
-                      feedback: Material(
-                        color: colors['surface'],
-                        child: Padding(
-                          padding: const EdgeInsets.all(8),
-                          child: Text(task.title),
+        final showTime = height >= 48 && constraints.maxHeight >= 30;
+        final showFields = height >= 100 && constraints.maxHeight >= 75;
+        final showActions = height >= 32 && constraints.maxWidth >= 80;
+        return Draggable<Task>(
+          data: task,
+          dragAnchorStrategy: _calendarDragAnchor,
+          feedback: Material(
+            color: colors['surface'],
+            child: CalendarTaskSurface(
+              color: calendarTaskColor(context, workspace, task),
+              child: Text(task.title, style: TextStyle(color: colors['text'])),
+            ),
+          ),
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: () => action(task, 'edit'),
+            onSecondaryTap: () => action(task, 'menu'),
+            child: constraints.maxHeight < 24
+                ? ClipRect(
+                    child: Align(
+                      alignment: Alignment.centerLeft,
+                      child: MarkdownTitle(
+                        task.title,
+                        maxLines: 1,
+                        style: TextStyle(
+                          color: colors['text'],
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
                         ),
                       ),
-                      child: GestureDetector(
-                        behavior: HitTestBehavior.opaque,
-                        onTap: () => action(task, 'edit'),
-                        onSecondaryTap: () => action(task, 'menu'),
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: 6),
-                          child: Align(
-                            alignment: Alignment.centerLeft,
-                            child: ClipRect(
-                              child: MarkdownTitle(
-                                task.title,
-                                style: TextStyle(
-                                  color: colors['text'],
-                                  fontSize: 12,
+                    ),
+                  )
+                : Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          if (priority != null && constraints.maxWidth >= 65)
+                            GestureDetector(
+                              onTap: () => action(task, 'P'),
+                              child: Padding(
+                                padding: const EdgeInsets.only(right: 5),
+                                child: Icon(
+                                  Icons.flag,
+                                  size: 12,
+                                  color: Color(priority.color),
                                 ),
                               ),
                             ),
+                          Expanded(
+                            child: MarkdownTitle(
+                              task.title,
+                              maxLines: 1,
+                              style: TextStyle(
+                                color: colors['text'],
+                                fontSize: 12,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ),
+                          if (showActions)
+                            Semantics(
+                              label: 'Task actions',
+                              button: true,
+                              child: GestureDetector(
+                                onTap: () => action(task, 'menu'),
+                                child: Icon(
+                                  Icons.more_horiz,
+                                  size: 16,
+                                  color: colors['muted'],
+                                ),
+                              ),
+                            ),
+                        ],
+                      ),
+                      if (showTime)
+                        Padding(
+                          padding: const EdgeInsets.only(top: 2),
+                          child: Text(
+                            project.isEmpty || constraints.maxWidth < 180
+                                ? time
+                                : time + ' · ' + project,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              color: colors['muted'],
+                              fontSize: 10,
+                            ),
                           ),
                         ),
-                      ),
-                    ),
+                      if (showFields)
+                        SizedBox(
+                          height: 18,
+                          child: _CalendarFields(
+                            task: task,
+                            workspace: workspace,
+                            action: action,
+                          ),
+                        ),
+                    ],
                   ),
-                  if (showPriority && priority != null)
-                    ConstrainedBox(
-                      constraints: const BoxConstraints(maxWidth: 72),
-                      child: _Field(
-                        label: '[!${priority.name}]',
-                        color: Color(priority.color),
-                        onTap: () => action(task, 'P'),
-                      ),
-                    ),
-                  if (height >= 32 && constraints.maxWidth >= 60)
-                    Semantics(
-                      label: 'Task actions',
-                      child: GestureDetector(
-                        behavior: HitTestBehavior.opaque,
-                        onTap: () => action(task, 'menu'),
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: 4),
-                          child: Icon(
-                            Icons.more_horiz,
-                            size: 16,
-                            color: colors['muted'],
-                          ),
-                        ),
-                      ),
-                    ),
-                ],
-              ),
-            ),
-            if (showFields)
-              SizedBox(
-                height: 18,
-                child: _CalendarFields(
-                  task: task,
-                  workspace: workspace,
-                  action: action,
-                ),
-              ),
-          ],
+          ),
         );
       },
     );

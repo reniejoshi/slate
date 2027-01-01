@@ -430,19 +430,13 @@ class _WeekDayState extends State<_WeekDay> {
                   ),
                 ),
               for (final event in _weekEvents(widget.tasks))
-                Positioned(
+                _WeekResizableBlock(
+                  key: ValueKey(event.task.id),
+                  event: event,
+                  workspace: widget.workspace,
+                  onTap: () => widget.editTask(event.task),
                   left: constraints.maxWidth * event.lane / event.lanes + 2,
                   width: math.max(1, constraints.maxWidth / event.lanes - 4),
-                  top: event.start / 60 * _hourHeight,
-                  height: math.max(
-                    18,
-                    (event.end - event.start) / 60 * _hourHeight - 1,
-                  ),
-                  child: _TaskChip(
-                    task: event.task,
-                    workspace: widget.workspace,
-                    onTap: () => widget.editTask(event.task),
-                  ),
                 ),
               if (preview != null)
                 Positioned(
@@ -462,6 +456,194 @@ class _WeekDayState extends State<_WeekDay> {
       ),
     ),
   );
+}
+
+class _WeekResizableBlock extends StatefulWidget {
+  final _WeekEvent event;
+  final WorkspaceController workspace;
+  final VoidCallback onTap;
+  final double left, width;
+
+  const _WeekResizableBlock({
+    super.key,
+    required this.event,
+    required this.workspace,
+    required this.onTap,
+    required this.left,
+    required this.width,
+  });
+
+  @override
+  State<_WeekResizableBlock> createState() => _WeekResizableBlockState();
+}
+
+class _WeekResizableBlockState extends State<_WeekResizableBlock> {
+  double? start, end;
+  bool hovering = false;
+  ({int start, int end})? pending;
+
+  @override
+  void didUpdateWidget(covariant _WeekResizableBlock oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (pending != null &&
+        widget.event.start == pending!.start &&
+        widget.event.end == pending!.end) {
+      pending = null;
+      start = null;
+      end = null;
+    }
+  }
+
+  void resize(DragUpdateDetails details, {required bool fromTop}) {
+    if (pending != null) return;
+    final delta = details.delta.dy / _hourHeight * 60;
+    final minimum = (widget.event.end - widget.event.start).clamp(1, 15);
+    setState(() {
+      start ??= widget.event.start.toDouble();
+      end ??= widget.event.end.toDouble();
+      if (fromTop) {
+        start = (start! + delta).clamp(0.0, end! - minimum);
+      } else {
+        end = (end! + delta).clamp(start! + minimum, 1440.0);
+      }
+    });
+  }
+
+  void cancel() {
+    if (pending != null || start == null) return;
+    setState(() {
+      start = null;
+      end = null;
+    });
+  }
+
+  Future<void> finish({required bool fromTop}) async {
+    if (start == null || end == null || pending != null) return;
+    final event = widget.event;
+    final minimum = (event.end - event.start).clamp(1, 15);
+    final newStart = fromTop
+        ? ((start! / 15).round() * 15).clamp(0, event.end - minimum)
+        : event.start;
+    final newEnd = fromTop
+        ? event.end
+        : ((end! / 15).round() * 15).clamp(newStart + minimum, 1440);
+    if (newStart == event.start && newEnd == event.end) {
+      cancel();
+      return;
+    }
+    setState(() {
+      pending = (start: newStart, end: newEnd);
+      start = newStart.toDouble();
+      end = newEnd.toDouble();
+    });
+    final latest = widget.workspace.tasks
+        .where((task) => task.id == event.task.id)
+        .firstOrNull;
+    if (latest?.scheduled == null) {
+      reset();
+      return;
+    }
+    final scheduled = latest!.scheduled!.toLocal();
+    try {
+      await widget.workspace.edit(latest, {
+        if (newStart != event.start)
+          'scheduled': DateTime(
+            scheduled.year,
+            scheduled.month,
+            scheduled.day,
+            newStart ~/ 60,
+            newStart % 60,
+          ).toIso8601String(),
+        'blockMinutes': newEnd - newStart,
+      });
+    } catch (error, stack) {
+      reset();
+      FlutterError.reportError(
+        FlutterErrorDetails(exception: error, stack: stack),
+      );
+    }
+  }
+
+  void reset() {
+    if (!mounted) return;
+    setState(() {
+      pending = null;
+      start = null;
+      end = null;
+    });
+  }
+
+  Widget handle({required bool fromTop, required double height}) => MouseRegion(
+    cursor: SystemMouseCursors.resizeUpDown,
+    child: GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onVerticalDragUpdate: (details) => resize(details, fromTop: fromTop),
+      onVerticalDragEnd: (_) => finish(fromTop: fromTop),
+      onVerticalDragCancel: cancel,
+      child: SizedBox(
+        height: height,
+        width: double.infinity,
+        child: (hovering || start != null)
+            ? Center(
+                child: Container(
+                  width: 14,
+                  height: 2,
+                  decoration: BoxDecoration(
+                    color: calendarTaskColor(
+                      context,
+                      widget.workspace,
+                      widget.event.task,
+                    ),
+                    borderRadius: BorderRadius.circular(2),
+                  ),
+                ),
+              )
+            : null,
+      ),
+    ),
+  );
+
+  @override
+  Widget build(BuildContext context) {
+    final first = start ?? widget.event.start.toDouble();
+    final last = end ?? widget.event.end.toDouble();
+    final top = (first / 60 * _hourHeight).clamp(0.0, _hourHeight * 24 - 18);
+    final height = math.max(18.0, (last - first) / 60 * _hourHeight - 1);
+    final edge = height < 40 ? 4.0 : 7.0;
+    return Positioned(
+      left: widget.left,
+      width: widget.width,
+      top: top,
+      height: math.min(height, _hourHeight * 24 - top),
+      child: MouseRegion(
+        onEnter: (_) => setState(() => hovering = true),
+        onExit: (_) => setState(() => hovering = false),
+        child: Stack(
+          children: [
+            Positioned.fill(
+              child: _TaskChip(
+                task: widget.event.task,
+                workspace: widget.workspace,
+                onTap: widget.onTap,
+              ),
+            ),
+            Positioned(
+              top: 0,
+              left: 0,
+              right: 0,
+              child: handle(fromTop: true, height: edge),
+            ),
+            Positioned(
+              bottom: 0,
+              left: 0,
+              right: 0,
+              child: handle(fromTop: false, height: edge),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 }
 
 class _WeekEvent {

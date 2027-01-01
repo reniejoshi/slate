@@ -3,6 +3,7 @@ import 'ui/widgets/project_toolbar.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter/scheduler.dart';
 
 import 'ui/widgets/project_actions.dart';
 import 'ui/widgets/duration_prompt.dart';
@@ -91,12 +92,17 @@ class PlannerShell extends StatefulWidget {
   State<PlannerShell> createState() => _PlannerShellState();
 }
 
-class _PlannerShellState extends State<PlannerShell> {
+class _PlannerShellState extends State<PlannerShell>
+    with SingleTickerProviderStateMixin {
   late final TaskTimer timer = TaskTimer(
     widget.workspace,
     requestEstimate: (task) => promptForDuration(context, task),
   );
   WorkspaceController get w => widget.workspace;
+  final _scrollKeys = <LogicalKeyboardKey>{};
+  late final Ticker _scrollTicker = createTicker(_scrollFrame);
+  AppLifecycleListener? _lifecycle;
+  Duration _lastScrollTick = Duration.zero;
 
   @override
   void initState() {
@@ -107,9 +113,86 @@ class _PlannerShellState extends State<PlannerShell> {
   @override
   void dispose() {
     HardwareKeyboard.instance.removeHandler(keyAction);
+    _lifecycle?.dispose();
+    _scrollTicker.dispose();
     timer.dispose();
     scroll.dispose();
     super.dispose();
+  }
+
+  bool get _editingText {
+    final focus = FocusManager.instance.primaryFocus?.context;
+    return focus != null &&
+        (focus.widget is EditableText ||
+            focus.findAncestorWidgetOfExactType<EditableText>() != null);
+  }
+
+  void _stopKeyScroll() {
+    _scrollKeys.clear();
+    if (_scrollTicker.isActive) _scrollTicker.stop();
+    _lastScrollTick = Duration.zero;
+  }
+
+  void _scrollBy(double distance) {
+    if (!scroll.hasClients || !scroll.position.hasContentDimensions) return;
+    final position = scroll.position;
+    final next = (position.pixels + distance).clamp(
+      position.minScrollExtent,
+      position.maxScrollExtent,
+    );
+    if (next != position.pixels) scroll.jumpTo(next);
+  }
+
+  void _scrollFrame(Duration elapsed) {
+    final keyboard = HardwareKeyboard.instance;
+    if (_editingText ||
+        keyboard.isControlPressed ||
+        keyboard.isMetaPressed ||
+        keyboard.isAltPressed ||
+        keyboard.isShiftPressed ||
+        Navigator.of(context).canPop()) {
+      _stopKeyScroll();
+      return;
+    }
+    final seconds = ((elapsed - _lastScrollTick).inMicroseconds / 1000000)
+        .clamp(0.0, 0.05);
+    _lastScrollTick = elapsed;
+    final direction =
+        (_scrollKeys.contains(LogicalKeyboardKey.keyJ) ? 1 : 0) -
+        (_scrollKeys.contains(LogicalKeyboardKey.keyK) ? 1 : 0);
+    _scrollBy(direction * 600 * seconds);
+  }
+
+  bool? _handleScrollKey(KeyEvent event) {
+    final key = event.logicalKey;
+    if (key != LogicalKeyboardKey.keyJ && key != LogicalKeyboardKey.keyK) {
+      return null;
+    }
+    if (event is KeyUpEvent) {
+      final wasHeld = _scrollKeys.remove(key);
+      if (_scrollKeys.isEmpty) _stopKeyScroll();
+      return wasHeld;
+    }
+    if (event is KeyRepeatEvent) return _scrollKeys.contains(key);
+    if (event is! KeyDownEvent) return null;
+    final keyboard = HardwareKeyboard.instance;
+    if (_editingText ||
+        Navigator.of(context).canPop() ||
+        keyboard.isControlPressed ||
+        keyboard.isMetaPressed ||
+        keyboard.isAltPressed ||
+        keyboard.isShiftPressed) {
+      return null;
+    }
+    if (_scrollKeys.add(key)) {
+      _lifecycle ??= AppLifecycleListener(onInactive: _stopKeyScroll);
+      _scrollBy(key == LogicalKeyboardKey.keyJ ? 12 : -12);
+      if (!_scrollTicker.isActive) {
+        _lastScrollTick = Duration.zero;
+        _scrollTicker.start();
+      }
+    }
+    return true;
   }
 
   Future<void> undoLastAction() async {
@@ -127,14 +210,13 @@ class _PlannerShellState extends State<PlannerShell> {
   }
 
   bool keyAction(KeyEvent event) {
+    if (!mounted) return false;
+    final scrollHandled = _handleScrollKey(event);
+    if (scrollHandled != null) return scrollHandled;
     if (event is! KeyDownEvent || !mounted) return false;
     final keyboard = HardwareKeyboard.instance;
     final key = event.logicalKey;
-    final focusContext = FocusManager.instance.primaryFocus?.context;
-    final editing =
-        focusContext != null &&
-        (focusContext.widget is EditableText ||
-            focusContext.findAncestorWidgetOfExactType<EditableText>() != null);
+    final editing = _editingText;
     final navigator = Navigator.of(context);
     if (navigator.canPop()) {
       if (!editing &&
@@ -215,23 +297,6 @@ class _PlannerShellState extends State<PlannerShell> {
     }
     if (keyboard.isShiftPressed && key == LogicalKeyboardKey.keyT) {
       palette(commands: false);
-      return true;
-    }
-    if (!control &&
-        !keyboard.isAltPressed &&
-        !keyboard.isShiftPressed &&
-        (key == LogicalKeyboardKey.keyJ || key == LogicalKeyboardKey.keyK)) {
-      if (scroll.hasClients) {
-        final position = scroll.position;
-        scroll.animateTo(
-          (position.pixels + (key == LogicalKeyboardKey.keyJ ? 80 : -80)).clamp(
-            position.minScrollExtent,
-            position.maxScrollExtent,
-          ),
-          duration: const Duration(milliseconds: 120),
-          curve: Curves.easeOut,
-        );
-      }
       return true;
     }
     if (!control) return false;

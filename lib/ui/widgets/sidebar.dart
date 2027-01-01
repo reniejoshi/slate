@@ -1,3 +1,5 @@
+import 'labeled_icon_button.dart';
+
 import 'package:flutter/material.dart';
 
 import '../../models/theme.dart';
@@ -54,8 +56,8 @@ class WorkspaceSidebar extends StatelessWidget {
                     ],
                   ),
                 ),
-                IconButton(
-                  tooltip: 'Toggle sidebar',
+                LabeledIconButton(
+                  label: 'Toggle sidebar',
                   onPressed: workspace.toggleSidebar,
                   icon: Icon(
                     Icons.view_sidebar_outlined,

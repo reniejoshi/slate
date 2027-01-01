@@ -4,7 +4,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import 'ui/widgets/project_actions.dart';
-import 'ui/widgets/schedule_time.dart';
 
 import 'data/database.dart';
 import 'data/repository.dart';
@@ -330,7 +329,13 @@ class _PlannerShellState extends State<PlannerShell> {
             for (final t in w.tasks.where((t) => !t.done))
               PlannerCommand(t.title, () {
                 w.navigate(
-                  t.projectId == null ? 'Inbox' : 'project:${t.projectId}',
+                  t.projectId != null
+                      ? 'project:${t.projectId}'
+                      : t.scheduled != null
+                      ? (sameDay(t.scheduled!, DateTime.now())
+                            ? 'Today'
+                            : 'Calendar')
+                      : 'Inbox',
                 );
                 taskAction(t, 'edit');
               }),
@@ -342,13 +347,14 @@ class _PlannerShellState extends State<PlannerShell> {
   }
 
   Future<void> taskAction(Task task, String action) async {
-    if (action == 'menu' || action == 'edit') {
+    if (action == 'menu') {
       final choice = await showDialog<String>(
         context: context,
         builder: (context) => SimpleDialog(
           title: Text(task.title),
           children: [
             for (final entry in const [
+              ('edit', 'Edit task'),
               ('P', 'Priority'),
               ('L', 'Labels'),
               ('D', 'Date'),
@@ -367,152 +373,7 @@ class _PlannerShellState extends State<PlannerShell> {
       if (choice != null && mounted) await taskAction(task, choice);
       return;
     }
-    if (action == 'P') {
-      final id = await showDialog<String>(
-        context: context,
-        builder: (context) => SimpleDialog(
-          title: const Text('Priority'),
-          children: [
-            SimpleDialogOption(
-              onPressed: () => Navigator.pop(context, 'none'),
-              child: const Text('No Priority'),
-            ),
-            for (final p in w.priorities)
-              SimpleDialogOption(
-                onPressed: () => Navigator.pop(context, p.id),
-                child: Text(
-                  '[!${p.name}]',
-                  style: TextStyle(color: Color(p.color)),
-                ),
-              ),
-          ],
-        ),
-      );
-      if (id != null) {
-        await w.edit(task, {'priorityId': id == 'none' ? null : id});
-      }
-    } else if (action == 'D' || action == 'deadline') {
-      final date = await showDatePicker(
-        context: context,
-        initialDate:
-            (action == 'D' ? task.scheduled : task.deadline) ?? DateTime.now(),
-        firstDate: DateTime(2000),
-        lastDate: DateTime(2100),
-      );
-      if (date != null) {
-        var scheduled = date;
-        var allDay = false;
-        if (action == 'D' && mounted) {
-          final result = await chooseScheduleTime(
-            context,
-            TimeOfDay.fromDateTime(task.scheduled ?? DateTime.now()),
-          );
-          if (result == null) return;
-          final time = result.time;
-          allDay = time == null;
-          if (time != null) {
-            scheduled = DateTime(
-              date.year,
-              date.month,
-              date.day,
-              time.hour,
-              time.minute,
-            );
-          }
-        }
-        await w.edit(task, {
-          action == 'D' ? 'scheduled' : 'deadline': scheduled.toIso8601String(),
-          if (action == 'D') 'allDay': allDay,
-        });
-      }
-    } else if (action == 'T') {
-      final value = await askText(
-        context,
-        'Estimated minutes',
-        initial: '${task.minutes}',
-      );
-      final minutes = int.tryParse(value ?? '');
-      if (minutes != null && minutes > 0) {
-        await w.edit(task, {'minutes': minutes});
-      }
-    } else if (action == 'L') {
-      if (w.labels.isEmpty) {
-        final label = await askText(context, 'Label name');
-        if (label != null && label.isNotEmpty) {
-          w.labels.add(label);
-          await w.saveSettings();
-        }
-        return;
-      }
-      final labels = List<String>.of(task.labels);
-      await showDialog<void>(
-        context: context,
-        builder: (context) => StatefulBuilder(
-          builder: (context, setState) => AlertDialog(
-            title: const Text('Labels'),
-            content: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                for (final label in w.labels)
-                  CheckboxListTile(
-                    value: labels.contains(label),
-                    title: Text('@$label'),
-                    onChanged: (v) => setState(
-                      () =>
-                          v == true ? labels.add(label) : labels.remove(label),
-                    ),
-                  ),
-              ],
-            ),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.pop(context),
-                child: const Text('Save'),
-              ),
-            ],
-          ),
-        ),
-      );
-      await w.edit(task, {'labels': labels});
-    } else if (action == 'editTitle' || action == 'section') {
-      final value = await askText(
-        context,
-        action == 'section' ? 'Section name' : 'Task title',
-        initial: action == 'section' ? task.section ?? '' : task.title,
-      );
-      if (value != null && value.isNotEmpty) {
-        await w.edit(task, {action == 'section' ? 'section' : 'title': value});
-      }
-    } else if (action == 'assign') {
-      final value = await showDialog<String>(
-        context: context,
-        builder: (context) => SimpleDialog(
-          title: const Text('Assign task'),
-          children: [
-            SimpleDialogOption(
-              onPressed: () => Navigator.pop(context, 'inbox'),
-              child: const Text('Inbox'),
-            ),
-            for (final p in w.projects)
-              SimpleDialogOption(
-                onPressed: () => Navigator.pop(context, 'p:${p['id']}'),
-                child: Text('# ${p['name']}'),
-              ),
-            for (final m in w.milestones)
-              SimpleDialogOption(
-                onPressed: () => Navigator.pop(context, 'm:${m['id']}'),
-                child: Text('◇ ${m['name']}'),
-              ),
-          ],
-        ),
-      );
-      if (value != null) {
-        await w.edit(task, {
-          'projectId': value.startsWith('p:') ? value.substring(2) : null,
-          'milestoneId': value.startsWith('m:') ? value.substring(2) : null,
-        });
-      }
-    } else if (action == 'delete') {
+    if (action == 'delete') {
       final yes = await showDialog<bool>(
         context: context,
         builder: (context) => AlertDialog(
@@ -530,7 +391,12 @@ class _PlannerShellState extends State<PlannerShell> {
         ),
       );
       if (yes == true) await w.deleteTask(task);
+      return;
     }
+    w.beginTaskEdit(
+      task.id,
+      field: action == 'edit' || action == 'editTitle' ? null : action,
+    );
   }
 }
 

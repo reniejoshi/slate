@@ -22,6 +22,8 @@ class WorkspaceController extends ChangeNotifier {
   final collapsedTasks = <String>{};
   String? focusedTaskId;
   String? hoveredTaskId;
+  String? editingTaskId;
+  String? editingField;
   ({bool atTop, String section})? quickAdd;
   int quickAddRequest = 0;
   final _history = <({String page, String? view})>[(page: 'Inbox', view: null)];
@@ -168,6 +170,8 @@ class WorkspaceController extends ChangeNotifier {
     selectedTasks.clear();
     focusedTaskId = null;
     hoveredTaskId = null;
+    editingTaskId = null;
+    editingField = null;
     quickAdd = null;
     selectionAnchor = null;
     showCompleted = false;
@@ -189,6 +193,19 @@ class WorkspaceController extends ChangeNotifier {
       group = settings?['group'] as String? ?? 'None';
       sort = settings?['sort'] as String? ?? 'Manual';
     }
+    notifyListeners();
+  }
+
+  void beginTaskEdit(String id, {String? field}) {
+    editingTaskId = id;
+    editingField = field;
+    notifyListeners();
+  }
+
+  void endTaskEdit(String id) {
+    if (editingTaskId != id) return;
+    editingTaskId = null;
+    editingField = null;
     notifyListeners();
   }
 

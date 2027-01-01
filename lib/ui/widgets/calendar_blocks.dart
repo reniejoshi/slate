@@ -7,6 +7,7 @@ import '../../state/workspace.dart';
 import 'calendar_task_body.dart';
 import 'command_input.dart';
 import 'terminal_pane.dart';
+import 'task_inline_editor.dart';
 
 const _hourHeight = 80.0;
 const _minuteHeight = _hourHeight / 60;
@@ -30,9 +31,20 @@ class CalendarBlocks extends StatefulWidget {
 class _CalendarBlocksState extends State<CalendarBlocks> {
   DateTime day = DateTime.now();
 
-  void changeDay(int offset) => setState(() {
-    day = DateTime(day.year, day.month, day.day + offset);
-  });
+  void changeDay(int offset) {
+    final editing = widget.workspace.editingTaskId;
+    if (editing != null) widget.workspace.endTaskEdit(editing);
+    setState(() => day = DateTime(day.year, day.month, day.day + offset));
+  }
+
+  @override
+  void didUpdateWidget(covariant CalendarBlocks oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    final task = widget.workspace.tasks
+        .where((t) => t.id == widget.workspace.editingTaskId)
+        .firstOrNull;
+    if (task?.scheduled != null) day = task!.scheduled!;
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -193,6 +205,9 @@ class _DayTimelineState extends State<_DayTimeline> {
         0.0,
         double.infinity,
       );
+      final editing = widget.tasks
+          .where((t) => t.id == widget.workspace.editingTaskId)
+          .firstOrNull;
       return DragTarget<Task>(
         onMove: move,
         onLeave: (_) => preview.value = null,
@@ -254,6 +269,29 @@ class _DayTimelineState extends State<_DayTimeline> {
                     scheduled: draftTime!,
                     focus: draftFocus,
                     close: closeDraft,
+                  ),
+                ),
+              if (editing != null)
+                Positioned(
+                  left: _gutter,
+                  width: width.clamp(0.0, 420.0),
+                  top:
+                      (((editing.scheduled!.hour * 60 +
+                                  editing.scheduled!.minute) *
+                              _minuteHeight)
+                          .clamp(0.0, _hourHeight * 24 - 500)),
+                  child: Material(
+                    color: context.slate['surface'],
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(maxHeight: 500),
+                      child: SingleChildScrollView(
+                        child: TaskInlineEditor(
+                          key: ValueKey(editing.id),
+                          task: editing,
+                          workspace: widget.workspace,
+                        ),
+                      ),
+                    ),
                   ),
                 ),
             ],

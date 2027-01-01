@@ -1,6 +1,8 @@
+import 'labeled_icon_button.dart';
 import 'task_hover_keys.dart';
 import 'markdown_title.dart';
 import 'date_label.dart';
+import 'task_inline_editor.dart';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -23,6 +25,13 @@ class TaskRow extends StatelessWidget {
   });
   @override
   Widget build(BuildContext context) {
+    if (workspace.editingTaskId == task.id) {
+      return TaskInlineEditor(
+        key: ValueKey(task.id),
+        task: task,
+        workspace: workspace,
+      );
+    }
     final c = context.slate;
     final priority = workspace.priority(task.priorityId);
     final color = priority == null ? c['muted'] : Color(priority.color);
@@ -87,7 +96,7 @@ class TaskRow extends StatelessWidget {
                 if (HardwareKeyboard.instance.isShiftPressed) {
                   workspace.toggleTaskSelection(task.id);
                 } else {
-                  Focus.of(context).requestFocus();
+                  workspace.beginTaskEdit(task.id);
                 }
               },
               onDoubleTap: () => action(task, 'edit'),
@@ -111,8 +120,8 @@ class TaskRow extends StatelessWidget {
                       ),
                     ),
                     if (workspace.tasks.any((t) => t.parentId == task.id))
-                      IconButton(
-                        tooltip: workspace.collapsedTasks.contains(task.id)
+                      LabeledIconButton(
+                        label: workspace.collapsedTasks.contains(task.id)
                             ? 'Expand subtasks'
                             : 'Collapse subtasks',
                         visualDensity: VisualDensity.compact,
@@ -189,8 +198,8 @@ class TaskRow extends StatelessWidget {
                     ),
                     ListenableBuilder(
                       listenable: timer,
-                      builder: (context, _) => IconButton(
-                        tooltip: timer.isPlaying(task)
+                      builder: (context, _) => LabeledIconButton(
+                        label: timer.isPlaying(task)
                             ? 'Pause timebox'
                             : 'Play timebox',
                         visualDensity: VisualDensity.compact,
@@ -204,8 +213,8 @@ class TaskRow extends StatelessWidget {
                         ),
                       ),
                     ),
-                    IconButton(
-                      tooltip: 'Task actions',
+                    LabeledIconButton(
+                      label: 'Task actions',
                       visualDensity: VisualDensity.compact,
                       onPressed: () => action(task, 'menu'),
                       icon: Icon(Icons.more_horiz, size: 18, color: c['muted']),

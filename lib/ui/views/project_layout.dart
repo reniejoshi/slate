@@ -1,3 +1,5 @@
+import '../widgets/labeled_icon_button.dart';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -7,6 +9,7 @@ import '../widgets/task_row.dart';
 import '../widgets/terminal_pane.dart';
 import '../widgets/task_drop_zone.dart';
 import '../widgets/markdown_title.dart';
+import '../widgets/task_inline_editor.dart';
 import '../widgets/date_label.dart';
 import '../widgets/quick_task_input.dart';
 import '../../models/theme.dart';
@@ -53,59 +56,74 @@ class ProjectLayout extends StatelessWidget {
                         : null,
                     cells: [
                       DataCell(
-                        MouseRegion(
-                          onEnter: (_) => workspace.hoveredTaskId = t.id,
-                          onExit: (_) {
-                            if (workspace.hoveredTaskId == t.id) {
-                              workspace.hoveredTaskId = null;
-                            }
-                          },
-                          child: Column(
-                            mainAxisSize: MainAxisSize.min,
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              TaskDropZone(
-                                workspace: workspace,
-                                beforeId: t.id,
-                              ),
-                              Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  if (workspace.tasks.any(
-                                    (child) => child.parentId == t.id,
-                                  ))
-                                    IconButton(
-                                      tooltip: 'Toggle subtasks',
-                                      onPressed: () =>
-                                          workspace.toggleSubtasks(t.id),
-                                      icon: Icon(
-                                        workspace.collapsedTasks.contains(t.id)
-                                            ? Icons.arrow_drop_up
-                                            : Icons.arrow_drop_down,
-                                      ),
+                        workspace.editingTaskId == t.id
+                            ? SizedBox(
+                                width: 420,
+                                child: TaskInlineEditor(
+                                  key: ValueKey(t.id),
+                                  task: t,
+                                  workspace: workspace,
+                                ),
+                              )
+                            : MouseRegion(
+                                onEnter: (_) => workspace.hoveredTaskId = t.id,
+                                onExit: (_) {
+                                  if (workspace.hoveredTaskId == t.id) {
+                                    workspace.hoveredTaskId = null;
+                                  }
+                                },
+                                child: Column(
+                                  mainAxisSize: MainAxisSize.min,
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    TaskDropZone(
+                                      workspace: workspace,
+                                      beforeId: t.id,
                                     ),
-                                  Draggable<Task>(
-                                    data: t,
-                                    feedback: Material(child: Text(t.title)),
-                                    child: MarkdownTitle(
-                                      t.title,
-                                      style: TextStyle(
-                                        color: context.slate['text'],
-                                      ),
+                                    Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        if (workspace.tasks.any(
+                                          (child) => child.parentId == t.id,
+                                        ))
+                                          LabeledIconButton(
+                                            label: 'Toggle subtasks',
+                                            onPressed: () =>
+                                                workspace.toggleSubtasks(t.id),
+                                            icon: Icon(
+                                              workspace.collapsedTasks.contains(
+                                                    t.id,
+                                                  )
+                                                  ? Icons.arrow_drop_up
+                                                  : Icons.arrow_drop_down,
+                                            ),
+                                          ),
+                                        Draggable<Task>(
+                                          data: t,
+                                          feedback: Material(
+                                            child: Text(t.title),
+                                          ),
+                                          child: MarkdownTitle(
+                                            t.title,
+                                            style: TextStyle(
+                                              color: context.slate['text'],
+                                            ),
+                                          ),
+                                        ),
+                                      ],
                                     ),
-                                  ),
-                                ],
+                                  ],
+                                ),
                               ),
-                            ],
-                          ),
-                        ),
-                        onTap: () {
-                          if (HardwareKeyboard.instance.isShiftPressed) {
-                            workspace.toggleTaskSelection(t.id);
-                          } else {
-                            action(t, 'menu');
-                          }
-                        },
+                        onTap: workspace.editingTaskId == t.id
+                            ? null
+                            : () {
+                                if (HardwareKeyboard.instance.isShiftPressed) {
+                                  workspace.toggleTaskSelection(t.id);
+                                } else {
+                                  workspace.beginTaskEdit(t.id);
+                                }
+                              },
                       ),
                       DataCell(
                         Text(workspace.priority(t.priorityId)?.name ?? '—'),

@@ -60,7 +60,7 @@ class CalendarTaskBody extends StatelessWidget {
                       ),
                       child: GestureDetector(
                         behavior: HitTestBehavior.opaque,
-                        onDoubleTap: () => action(task, 'menu'),
+                        onTap: () => action(task, 'edit'),
                         onSecondaryTap: () => action(task, 'menu'),
                         child: Padding(
                           padding: const EdgeInsets.symmetric(horizontal: 6),
@@ -90,8 +90,8 @@ class CalendarTaskBody extends StatelessWidget {
                       ),
                     ),
                   if (height >= 32 && constraints.maxWidth >= 60)
-                    Tooltip(
-                      message: 'Task actions',
+                    Semantics(
+                      label: 'Task actions',
                       child: GestureDetector(
                         behavior: HitTestBehavior.opaque,
                         onTap: () => action(task, 'menu'),

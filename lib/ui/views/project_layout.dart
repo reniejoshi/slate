@@ -39,7 +39,7 @@ class ProjectLayout extends StatelessWidget {
       if (tableSection == null &&
           workspace.selected.startsWith('project:') &&
           workspace.group == 'None') {
-        final sections = workspace.projectSections(
+        final sections = workspace.displayProjectSections(
           workspace.selected.substring(8),
         );
         return Column(
@@ -195,7 +195,7 @@ class ProjectLayout extends StatelessWidget {
       );
     }
     final sections = workspace.selected.startsWith('project:')
-        ? workspace.projectSections(workspace.selected.substring(8))
+        ? workspace.displayProjectSections(workspace.selected.substring(8))
         : <String>{
             if (tasks.isEmpty) 'Tasks',
             ...tasks.map((t) => t.section ?? 'Tasks'),

@@ -12,6 +12,7 @@ import '../widgets/task_drop_zone.dart';
 import '../widgets/task_row.dart';
 import '../widgets/terminal_pane.dart';
 import '../widgets/labeled_icon_button.dart';
+import '../widgets/project_slice_layout.dart';
 import 'project_layout.dart';
 
 class TaskView extends StatelessWidget {
@@ -100,115 +101,118 @@ class TaskView extends StatelessWidget {
                 ),
               ],
             ),
-          LayoutBuilder(
-            builder: (context, box) => Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Expanded(
-                  child: Column(
-                    children: [
-                      if (name == 'Calendar')
-                        CalendarBlocks(
-                          workspace: workspace,
-                          action: action,
-                          taskRow: (t) => TaskRow(
-                            task: t,
+          ProjectSliceLayout(
+            workspace: workspace,
+            child: LayoutBuilder(
+              builder: (context, box) => Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(
+                    child: Column(
+                      children: [
+                        if (name == 'Calendar')
+                          CalendarBlocks(
                             workspace: workspace,
-                            timer: timer,
                             action: action,
-                          ),
-                        )
-                      else if (name.startsWith('project:') &&
-                          workspace.group == 'None')
-                        if (workspace.layout == 'List')
-                          _ProjectSectionPanes(
-                            sections: _sections(tasks),
-                            tasks: tasks,
-                            workspace: workspace,
-                            timer: timer,
-                            action: action,
+                            taskRow: (t) => TaskRow(
+                              task: t,
+                              workspace: workspace,
+                              timer: timer,
+                              action: action,
+                            ),
                           )
-                        else
-                          Column(
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: [
-                              ProjectLayout(
-                                workspace: workspace,
-                                timer: timer,
-                                action: action,
-                              ),
-                              const SizedBox(height: 16),
-                              if (workspace.quickAdd == null)
-                                CommandInput(workspace: workspace),
-                            ],
-                          )
-                      else
-                        TerminalPane(
-                          title: title.toUpperCase(),
-                          trailing: Text(
-                            '${tasks.length} TASKS',
-                            style: TextStyle(color: c['muted'], fontSize: 10),
-                          ),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: [
-                              if (workspace.layout != 'List')
-                                Padding(
-                                  padding: const EdgeInsets.only(bottom: 12),
-                                  child: Text(
-                                    workspace.layout.toUpperCase(),
-                                    style: TextStyle(color: c['muted']),
-                                  ),
-                                ),
-                              if (tasks.isEmpty)
-                                Padding(
-                                  padding: const EdgeInsets.symmetric(
-                                    vertical: 24,
-                                  ),
-                                  child: Text(
-                                    'No tasks here yet.',
-                                    style: TextStyle(color: c['muted']),
-                                  ),
-                                ),
-                              if (workspace.layout != 'List')
+                        else if (name.startsWith('project:') &&
+                            workspace.group == 'None')
+                          if (workspace.layout == 'List')
+                            _ProjectSectionPanes(
+                              sections: _sections(tasks),
+                              tasks: tasks,
+                              workspace: workspace,
+                              timer: timer,
+                              action: action,
+                            )
+                          else
+                            Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
                                 ProjectLayout(
                                   workspace: workspace,
                                   timer: timer,
                                   action: action,
-                                )
-                              else
-                                for (final section in _sections(tasks))
-                                  _TaskSection(
-                                    name: section,
+                                ),
+                                const SizedBox(height: 16),
+                                if (workspace.quickAdd == null)
+                                  CommandInput(workspace: workspace),
+                              ],
+                            )
+                        else
+                          TerminalPane(
+                            title: title.toUpperCase(),
+                            trailing: Text(
+                              '${tasks.length} TASKS',
+                              style: TextStyle(color: c['muted'], fontSize: 10),
+                            ),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                if (workspace.layout != 'List')
+                                  Padding(
+                                    padding: const EdgeInsets.only(bottom: 12),
+                                    child: Text(
+                                      workspace.layout.toUpperCase(),
+                                      style: TextStyle(color: c['muted']),
+                                    ),
+                                  ),
+                                if (tasks.isEmpty)
+                                  Padding(
+                                    padding: const EdgeInsets.symmetric(
+                                      vertical: 24,
+                                    ),
+                                    child: Text(
+                                      'No tasks here yet.',
+                                      style: TextStyle(color: c['muted']),
+                                    ),
+                                  ),
+                                if (workspace.layout != 'List')
+                                  ProjectLayout(
                                     workspace: workspace,
                                     timer: timer,
                                     action: action,
-                                    tasks: tasks
-                                        .where((t) => _section(t) == section)
-                                        .toList(),
-                                  ),
-                              const SizedBox(height: 16),
-                              if (!name.startsWith('milestone:') &&
-                                  workspace.quickAdd == null)
-                                CommandInput(workspace: workspace),
-                            ],
+                                  )
+                                else
+                                  for (final section in _sections(tasks))
+                                    _TaskSection(
+                                      name: section,
+                                      workspace: workspace,
+                                      timer: timer,
+                                      action: action,
+                                      tasks: tasks
+                                          .where((t) => _section(t) == section)
+                                          .toList(),
+                                    ),
+                                const SizedBox(height: 16),
+                                if (!name.startsWith('milestone:') &&
+                                    workspace.quickAdd == null)
+                                  CommandInput(workspace: workspace),
+                              ],
+                            ),
                           ),
-                        ),
-                    ],
-                  ),
-                ),
-                if (name == 'Today' && box.maxWidth > 620) ...[
-                  const SizedBox(width: 16),
-                  const SizedBox(
-                    width: 156,
-                    child: TerminalPane(
-                      title: 'TIME',
-                      padding: EdgeInsets.all(12),
-                      child: DailyTimebar(),
+                      ],
                     ),
                   ),
+                  if (name == 'Today' && box.maxWidth > 620) ...[
+                    const SizedBox(width: 16),
+                    const SizedBox(
+                      width: 156,
+                      child: TerminalPane(
+                        title: 'TIME',
+                        padding: EdgeInsets.all(12),
+                        child: DailyTimebar(),
+                      ),
+                    ),
+                  ],
                 ],
-              ],
+              ),
             ),
           ),
         ],
@@ -223,7 +227,7 @@ class TaskView extends StatelessWidget {
   List<String> _sections(List<Task> tasks) {
     if (workspace.selected.startsWith('project:') &&
         workspace.group == 'None') {
-      return workspace.projectSections(workspace.selected.substring(8));
+      return workspace.displayProjectSections(workspace.selected.substring(8));
     }
     final sections = tasks.map(_section).toSet().toList();
     if (sections.isEmpty && workspace.quickAdd != null) {

@@ -36,6 +36,8 @@ class _ProjectActionsState extends State<_ProjectActions> {
       (activeView ?? widget.project)?['group'] as String? ?? 'None';
   late String sort =
       (activeView ?? widget.project)?['sort'] as String? ?? 'Manual';
+  late String slice =
+      (activeView ?? widget.project)?['slice'] as String? ?? 'None';
   late String name = widget.project?['name'] as String? ?? '';
   late String color = widget.project?['color'] as String? ?? 'A3BE8C';
   late String icon = widget.project?['icon'] as String? ?? 'folder';
@@ -54,6 +56,7 @@ class _ProjectActionsState extends State<_ProjectActions> {
       if (activeView == null) 'layout': layout,
       if (activeView == null) 'group': group,
       if (activeView == null) 'sort': sort,
+      if (activeView == null) 'slice': slice,
     };
     await widget.workspace.saveProject(project);
     if (activeView != null) {
@@ -62,10 +65,16 @@ class _ProjectActionsState extends State<_ProjectActions> {
         'layout': layout,
         'group': group,
         'sort': sort,
+        'slice': slice,
       });
     }
     if (widget.workspace.selected == 'project:${project['id']}') {
-      widget.workspace.configure(layout: layout, group: group, sort: sort);
+      widget.workspace.configure(
+        layout: layout,
+        group: group,
+        sort: sort,
+        slice: slice,
+      );
     }
     if (mounted) Navigator.pop(context);
   }
@@ -164,6 +173,7 @@ class _ProjectActionsState extends State<_ProjectActions> {
                         sort,
                         ['Manual', 'Priority', 'Title', 'Date'],
                       ),
+                      ('Slice by', slice, WorkspaceController.sliceFields),
                     ])
                       _SettingChoice(
                         label: setting.$1,
@@ -179,6 +189,7 @@ class _ProjectActionsState extends State<_ProjectActions> {
                           if (setting.$1 == 'View type') layout = value;
                           if (setting.$1 == 'Group by') group = value;
                           if (setting.$1 == 'Sort by') sort = value;
+                          if (setting.$1 == 'Slice by') slice = value;
                           expandedSetting = null;
                         }),
                       ),

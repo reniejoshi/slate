@@ -38,6 +38,18 @@ class WorkspaceController extends ChangeNotifier {
   String layout = 'List';
   String group = 'None';
   String sort = 'Manual';
+  String slice = 'None';
+  String? sliceValue;
+  static const sliceFields = [
+    'None',
+    'Priority',
+    'Date',
+    'Deadline',
+    'Section',
+    'Labels',
+    'Estimate',
+    'Milestone',
+  ];
   String? activeViewId;
   void refresh() => notifyListeners();
   void setSyncState(String value) {
@@ -178,6 +190,8 @@ class WorkspaceController extends ChangeNotifier {
     layout = 'List';
     group = 'None';
     sort = 'Manual';
+    slice = 'None';
+    sliceValue = null;
     if (name.startsWith('project:')) {
       final project = projects
           .where((p) => p['id'] == name.substring(8))
@@ -192,6 +206,7 @@ class WorkspaceController extends ChangeNotifier {
       layout = settings?['layout'] as String? ?? 'List';
       group = settings?['group'] as String? ?? 'None';
       sort = settings?['sort'] as String? ?? 'Manual';
+      slice = settings?['slice'] as String? ?? 'None';
     }
     notifyListeners();
   }
@@ -355,6 +370,13 @@ class WorkspaceController extends ChangeNotifier {
     }.toList();
   }
 
+  List<String> displayProjectSections(String projectId) {
+    final sections = projectSections(projectId);
+    if (slice == 'None' || sliceValue == null) return sections;
+    final shown = visible.map((task) => task.section ?? 'Tasks').toSet();
+    return sections.where(shown.contains).toList();
+  }
+
   Future<bool> addSection(String projectId, String name) async {
     final trimmed = name.trim();
     final existing = projectSections(projectId);
@@ -504,6 +526,8 @@ class WorkspaceController extends ChangeNotifier {
       layout = project?['layout'] as String? ?? 'List';
       group = project?['group'] as String? ?? 'None';
       sort = project?['sort'] as String? ?? 'Manual';
+      slice = project?['slice'] as String? ?? 'None';
+      sliceValue = null;
     }
     notifyListeners();
   }
@@ -548,7 +572,73 @@ class WorkspaceController extends ChangeNotifier {
     }
   }
 
-  List<Task> get visible {
+  List<Task> get visible => slice == 'None' || sliceValue == null
+      ? unslicedVisible
+      : unslicedVisible
+            .where((task) => sliceKeys(task).contains(sliceValue))
+            .toList();
+
+  List<String> sliceKeys(Task task) {
+    final values = switch (slice) {
+      'Priority' => [task.priorityId ?? ''],
+      'Date' => [
+        task.scheduled == null ? '' : dateText(task.scheduled!.toLocal()),
+      ],
+      'Deadline' => [
+        task.deadline == null ? '' : dateText(task.deadline!.toLocal()),
+      ],
+      'Section' => [task.section ?? ''],
+      'Labels' => task.labels.isEmpty ? [''] : task.labels,
+      'Estimate' => [task.minutes.toString()],
+      'Milestone' => [task.milestoneId ?? ''],
+      _ => <String>[],
+    };
+    return values;
+  }
+
+  String sliceLabel(String key) {
+    if (key.isEmpty) return 'No value';
+    return switch (slice) {
+      'Priority' => priority(key)?.name ?? key,
+      'Milestone' =>
+        milestones.where((m) => m['id'] == key).firstOrNull?['name']
+                as String? ??
+            key,
+      'Estimate' => '${key}m',
+      _ => key,
+    };
+  }
+
+  Map<String, int> get sliceCounts {
+    final counts = <String, int>{};
+    for (final task in unslicedVisible) {
+      for (final key in sliceKeys(task).toSet()) {
+        counts.update(key, (count) => count + 1, ifAbsent: () => 1);
+      }
+    }
+    return counts;
+  }
+
+  void selectSlice(String? value) {
+    sliceValue = value;
+    notifyListeners();
+  }
+
+  Future<void> setSlice(String field) async {
+    configure(slice: field);
+    if (!selected.startsWith('project:')) return;
+    final view = views.where((v) => v['id'] == activeViewId).firstOrNull;
+    if (view != null) {
+      await saveView({...view, 'slice': field});
+    } else {
+      final project = projects
+          .where((p) => p['id'] == selected.substring(8))
+          .firstOrNull;
+      if (project != null) await saveProject({...project, 'slice': field});
+    }
+  }
+
+  List<Task> get unslicedVisible {
     final now = DateTime.now();
     final result = tasks.where((t) {
       if (t.done && !showCompleted) return false;
@@ -590,10 +680,14 @@ class WorkspaceController extends ChangeNotifier {
     return result;
   }
 
-  void configure({String? layout, String? group, String? sort}) {
+  void configure({String? layout, String? group, String? sort, String? slice}) {
     this.layout = layout ?? this.layout;
     this.group = group ?? this.group;
     this.sort = sort ?? this.sort;
+    if (slice != null && slice != this.slice) {
+      this.slice = slice;
+      sliceValue = null;
+    }
     notifyListeners();
   }
 

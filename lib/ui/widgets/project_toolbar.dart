@@ -61,6 +61,7 @@ class ProjectToolbar extends StatelessWidget {
       'layout': workspace.layout,
       'group': workspace.group,
       'sort': workspace.sort,
+      'slice': workspace.slice,
     });
   }
 

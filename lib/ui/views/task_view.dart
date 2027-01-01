@@ -1,15 +1,14 @@
-import 'project_layout.dart';
-
 import 'package:flutter/material.dart';
 
 import '../../models/task.dart';
 import '../../models/theme.dart';
 import '../../state/workspace.dart';
-import '../widgets/terminal_pane.dart';
-import '../widgets/task_row.dart';
 import '../widgets/command_input.dart';
 import '../widgets/daily_timebar.dart';
 import '../widgets/task_drop_zone.dart';
+import '../widgets/task_row.dart';
+import '../widgets/terminal_pane.dart';
+import 'project_layout.dart';
 
 class TaskView extends StatelessWidget {
   final WorkspaceController workspace;
@@ -345,7 +344,7 @@ class _CalendarBlocksState extends State<CalendarBlocks> {
         ),
         const SizedBox(height: 16),
         TerminalPane(
-          title: 'CALENDAR / BACKLOG',
+          title: 'CALENDAR',
           child: Column(
             children: [
               Row(

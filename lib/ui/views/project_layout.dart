@@ -30,6 +30,7 @@ class ProjectLayout extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             DataTable(
+              dataRowMaxHeight: double.infinity,
               columns: const [
                 DataColumn(label: Text('Task')),
                 DataColumn(label: Text('Priority')),
@@ -37,8 +38,12 @@ class ProjectLayout extends StatelessWidget {
                 DataColumn(label: Text('Estimate')),
               ],
               rows: [
-                for (final t in tasks)
+                for (final t
+                    in workspace
+                        .visibleTaskTree(tasks)
+                        .map((entry) => entry.$1))
                   DataRow(
+                    key: ValueKey(t.id),
                     color: workspace.selectedTasks.contains(t.id)
                         ? WidgetStatePropertyAll(context.slate['highlight'])
                         : null,
@@ -49,13 +54,33 @@ class ProjectLayout extends StatelessWidget {
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             TaskDropZone(workspace: workspace, beforeId: t.id),
-                            Draggable<Task>(
-                              data: t,
-                              feedback: Material(child: Text(t.title)),
-                              child: MarkdownTitle(
-                                t.title,
-                                style: TextStyle(color: context.slate['text']),
-                              ),
+                            Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                if (workspace.tasks.any(
+                                  (child) => child.parentId == t.id,
+                                ))
+                                  IconButton(
+                                    tooltip: 'Toggle subtasks',
+                                    onPressed: () =>
+                                        workspace.toggleSubtasks(t.id),
+                                    icon: Icon(
+                                      workspace.collapsedTasks.contains(t.id)
+                                          ? Icons.arrow_drop_up
+                                          : Icons.arrow_drop_down,
+                                    ),
+                                  ),
+                                Draggable<Task>(
+                                  data: t,
+                                  feedback: Material(child: Text(t.title)),
+                                  child: MarkdownTitle(
+                                    t.title,
+                                    style: TextStyle(
+                                      color: context.slate['text'],
+                                    ),
+                                  ),
+                                ),
+                              ],
                             ),
                           ],
                         ),
@@ -137,9 +162,11 @@ class _BoardColumn extends StatelessWidget {
           title: section,
           child: Column(
             children: [
-              for (final t in workspace.visible.where(
-                (t) => (t.section ?? 'Tasks') == section,
-              )) ...[
+              for (final t
+                  in workspace
+                      .visibleTaskTree(workspace.visible)
+                      .map((entry) => entry.$1)
+                      .where((t) => (t.section ?? 'Tasks') == section)) ...[
                 TaskDropZone(
                   workspace: workspace,
                   beforeId: t.id,

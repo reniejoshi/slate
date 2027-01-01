@@ -18,6 +18,9 @@ class WorkspaceController extends ChangeNotifier {
   final labels = <String>[];
   final views = <Map<String, dynamic>>[];
   final selectedTasks = <String>{};
+  final collapsedTasks = <String>{};
+  final _history = <({String page, String? view})>[(page: 'Inbox', view: null)];
+  int _historyIndex = 0;
   String? selectionAnchor;
   Map<String, int> colors = Map.of(defaultColors);
   String token = '';
@@ -82,6 +85,75 @@ class WorkspaceController extends ChangeNotifier {
       projects.where((p) => p['id'] == id).firstOrNull?['name'] as String? ??
       '';
   void navigate(String name) {
+    _visit(name, null);
+  }
+
+  void selectProjectView(String? id) {
+    _visit(selected, id);
+  }
+
+  void cycleView({bool backward = false}) {
+    final pages = <({String page, String? view})>[
+      for (final page in ['Inbox', 'Today', 'Calendar', 'Milestones'])
+        (page: page, view: null),
+      for (final project in projects) ...[
+        (page: 'project:${project['id']}', view: null),
+        for (final view in views.where((v) => v['projectId'] == project['id']))
+          (page: 'project:${project['id']}', view: view['id'] as String),
+      ],
+      for (final priority in priorities)
+        (page: 'priority:${priority.id}', view: null),
+      (page: 'Preferences', view: null),
+    ];
+    final index = pages.indexOf((page: selected, view: activeViewId));
+    final next =
+        pages[((index < 0 ? 0 : index) + (backward ? -1 : 1)) % pages.length];
+    _visit(next.page, next.view);
+  }
+
+  void _visit(String name, String? view) {
+    final location = (page: name, view: view);
+    if (_history[_historyIndex] != location) {
+      _history.removeRange(_historyIndex + 1, _history.length);
+      _history.add(location);
+      _historyIndex = _history.length - 1;
+    }
+    _navigate(name, view);
+  }
+
+  void navigateBack() {
+    if (_historyIndex > 0) {
+      final location = _history[--_historyIndex];
+      _navigate(location.page, location.view);
+    }
+  }
+
+  void navigateForward() {
+    if (_historyIndex + 1 < _history.length) {
+      final location = _history[++_historyIndex];
+      _navigate(location.page, location.view);
+    }
+  }
+
+  void toggleSubtasks(String id) {
+    if (!collapsedTasks.remove(id)) collapsedTasks.add(id);
+    notifyListeners();
+  }
+
+  List<(Task, int)> visibleTaskTree(List<Task> source) {
+    final result = <(Task, int)>[];
+    int? hiddenBelow;
+    for (final entry in nestTasks(source)) {
+      final depth = entry.$2;
+      if (hiddenBelow != null && depth > hiddenBelow) continue;
+      hiddenBelow = null;
+      result.add(entry);
+      if (collapsedTasks.contains(entry.$1.id)) hiddenBelow = depth;
+    }
+    return result;
+  }
+
+  void _navigate(String name, [String? viewId]) {
     selected = name;
     activeViewId = null;
     selectedTasks.clear();
@@ -94,9 +166,16 @@ class WorkspaceController extends ChangeNotifier {
       final project = projects
           .where((p) => p['id'] == name.substring(8))
           .firstOrNull;
-      layout = project?['layout'] as String? ?? 'List';
-      group = project?['group'] as String? ?? 'None';
-      sort = project?['sort'] as String? ?? 'Manual';
+      final view = views
+          .where(
+            (v) => v['id'] == viewId && v['projectId'] == name.substring(8),
+          )
+          .firstOrNull;
+      activeViewId = view?['id'] as String?;
+      final settings = view ?? project;
+      layout = settings?['layout'] as String? ?? 'List';
+      group = settings?['group'] as String? ?? 'None';
+      sort = settings?['sort'] as String? ?? 'Manual';
     }
     notifyListeners();
   }
@@ -249,6 +328,22 @@ class WorkspaceController extends ChangeNotifier {
     notifyListeners();
   }
 
+  Future<void> deleteView(String id) async {
+    final wasActive = activeViewId == id;
+    await repository.remove(id);
+    views.removeWhere((view) => view['id'] == id);
+    if (wasActive) {
+      activeViewId = null;
+      final project = projects
+          .where((p) => 'project:${p['id']}' == selected)
+          .firstOrNull;
+      layout = project?['layout'] as String? ?? 'List';
+      group = project?['group'] as String? ?? 'None';
+      sort = project?['sort'] as String? ?? 'Manual';
+    }
+    notifyListeners();
+  }
+
   Future<void> deleteProject(String id) async {
     for (final task in List<Task>.of(tasks)) {
       if (task.projectId == id) await edit(task, {'projectId': null});
@@ -387,36 +482,80 @@ class WorkspaceController extends ChangeNotifier {
 
 class TaskTimer extends ChangeNotifier {
   final WorkspaceController workspace;
-  TaskTimer(this.workspace);
+  TaskTimer(this.workspace) {
+    workspace.addListener(_checkTask);
+  }
+
   Timer? _ticker;
   DateTime? started;
   Task? task;
+  int _accumulated = 0;
+  bool get playing => started != null;
+  bool isPlaying(Task t) => task?.id == t.id && playing;
   int get elapsed =>
-      started == null ? 0 : DateTime.now().difference(started!).inSeconds;
+      _accumulated +
+      (started == null ? 0 : DateTime.now().difference(started!).inSeconds);
   int get remaining => (task?.minutes ?? 0) * 60 - elapsed;
+
+  Future<void> toggle(Task t) async {
+    if (task?.id != t.id) {
+      await start(t);
+    } else if (playing) {
+      pause();
+    } else {
+      resume();
+    }
+  }
+
   Future<void> start(Task t) async {
     if (task != null) await stop();
     task = t;
+    _accumulated = 0;
+    resume();
+  }
+
+  void resume() {
+    if (task == null || playing) return;
     started = DateTime.now();
+    var previous = remaining;
     _ticker = Timer.periodic(const Duration(seconds: 1), (_) {
-      if (remaining == 0) {
-        // A system alert is used so the timer remains audible without an audio asset.
+      final current = remaining;
+      if (previous > 0 && current <= 0) {
         SystemSound.play(SystemSoundType.alert);
       }
+      previous = current;
       notifyListeners();
     });
     notifyListeners();
   }
 
+  void pause() {
+    if (!playing) return;
+    _accumulated = elapsed;
+    started = null;
+    _ticker?.cancel();
+    notifyListeners();
+  }
+
+  void _checkTask() {
+    final current = task;
+    if (current == null) return;
+    final latest = workspace.tasks.where((t) => t.id == current.id).firstOrNull;
+    if (latest == null || latest.done) stop();
+  }
+
   Future<void> stop() async {
-    final t = task;
+    final current = task;
     final seconds = elapsed;
     _ticker?.cancel();
     task = null;
     started = null;
+    _accumulated = 0;
     notifyListeners();
-    if (t != null) {
-      final latest = workspace.tasks.where((x) => x.id == t.id).firstOrNull;
+    if (current != null) {
+      final latest = workspace.tasks
+          .where((t) => t.id == current.id)
+          .firstOrNull;
       if (latest != null) {
         await workspace.edit(latest, {'actualSeconds': seconds});
       }
@@ -425,6 +564,7 @@ class TaskTimer extends ChangeNotifier {
 
   @override
   void dispose() {
+    workspace.removeListener(_checkTask);
     _ticker?.cancel();
     super.dispose();
   }

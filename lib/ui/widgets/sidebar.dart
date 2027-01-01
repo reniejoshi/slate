@@ -57,7 +57,11 @@ class WorkspaceSidebar extends StatelessWidget {
                 IconButton(
                   tooltip: 'Toggle sidebar',
                   onPressed: workspace.toggleSidebar,
-                  icon: Icon(Icons.menu_open, size: 18, color: c['muted']),
+                  icon: Icon(
+                    Icons.view_sidebar_outlined,
+                    size: 18,
+                    color: c['muted'],
+                  ),
                 ),
               ],
             ),

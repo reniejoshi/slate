@@ -14,11 +14,13 @@ import 'project_layout.dart';
 class TaskView extends StatelessWidget {
   final WorkspaceController workspace;
   final TaskTimer timer;
+  final ScrollController scrollController;
   final void Function(Task, String) action;
   const TaskView({
     super.key,
     required this.workspace,
     required this.timer,
+    required this.scrollController,
     required this.action,
   });
   @override
@@ -37,6 +39,7 @@ class TaskView extends StatelessWidget {
               as String
         : name;
     return SingleChildScrollView(
+      controller: scrollController,
       padding: const EdgeInsets.all(24),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -275,7 +278,7 @@ class _TaskSectionState extends State<_TaskSection> {
           ),
         ),
         children: [
-          for (final entry in nestTasks(tasks)) ...[
+          for (final entry in workspace.visibleTaskTree(tasks)) ...[
             TaskDropZone(
               workspace: workspace,
               beforeId: entry.$1.id,

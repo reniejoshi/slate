@@ -81,6 +81,20 @@ class TaskRow extends StatelessWidget {
                         ),
                       ),
                     ),
+                    if (workspace.tasks.any((t) => t.parentId == task.id))
+                      IconButton(
+                        tooltip: workspace.collapsedTasks.contains(task.id)
+                            ? 'Expand subtasks'
+                            : 'Collapse subtasks',
+                        visualDensity: VisualDensity.compact,
+                        onPressed: () => workspace.toggleSubtasks(task.id),
+                        icon: Icon(
+                          workspace.collapsedTasks.contains(task.id)
+                              ? Icons.arrow_drop_up
+                              : Icons.arrow_drop_down,
+                          size: 20,
+                        ),
+                      ),
                     const SizedBox(width: 12),
                     Expanded(
                       child: Column(
@@ -143,14 +157,21 @@ class TaskRow extends StatelessWidget {
                         ],
                       ),
                     ),
-                    IconButton(
-                      tooltip: 'Timebox',
-                      visualDensity: VisualDensity.compact,
-                      onPressed: () => timer.start(task),
-                      icon: Icon(
-                        Icons.play_arrow,
-                        size: 17,
-                        color: c['accent'],
+                    ListenableBuilder(
+                      listenable: timer,
+                      builder: (context, _) => IconButton(
+                        tooltip: timer.isPlaying(task)
+                            ? 'Pause timebox'
+                            : 'Play timebox',
+                        visualDensity: VisualDensity.compact,
+                        onPressed: task.done ? null : () => timer.toggle(task),
+                        icon: Icon(
+                          timer.isPlaying(task)
+                              ? Icons.pause
+                              : Icons.play_arrow,
+                          size: 17,
+                          color: c['accent'],
+                        ),
                       ),
                     ),
                     IconButton(

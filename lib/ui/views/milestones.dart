@@ -6,7 +6,12 @@ import 'preferences.dart';
 
 class MilestonesView extends StatefulWidget {
   final WorkspaceController workspace;
-  const MilestonesView({super.key, required this.workspace});
+  final ScrollController? scrollController;
+  const MilestonesView({
+    super.key,
+    required this.workspace,
+    this.scrollController,
+  });
   @override
   State<MilestonesView> createState() => _MilestonesViewState();
 }
@@ -17,6 +22,7 @@ class _MilestonesViewState extends State<MilestonesView> {
   Widget build(BuildContext context) {
     final w = widget.workspace;
     return SingleChildScrollView(
+      controller: widget.scrollController,
       padding: const EdgeInsets.all(24),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,

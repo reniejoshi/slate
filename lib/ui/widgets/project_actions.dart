@@ -138,8 +138,9 @@ class _ProjectActionsState extends State<_ProjectActions> {
                           buttonContext,
                           Color(parseHex(color) ?? 0xffa3be8c),
                         );
-                        if (selected != null && mounted)
+                        if (selected != null && mounted) {
                           setState(() => icon = selected);
+                        }
                       },
                     ),
                   ),

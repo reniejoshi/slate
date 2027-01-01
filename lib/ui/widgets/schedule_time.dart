@@ -38,8 +38,9 @@ class _TimeInputState extends State<_TimeInput> {
         hour < 0 ||
         hour > 23 ||
         minute < 0 ||
-        minute > 59)
+        minute > 59) {
       return null;
+    }
     return TimeOfDay(hour: hour, minute: minute);
   }
 
@@ -51,9 +52,7 @@ class _TimeInputState extends State<_TimeInput> {
       child: TextFormField(
         autofocus: true,
         initialValue:
-            widget.initial.hour.toString().padLeft(2, '0') +
-            ':' +
-            widget.initial.minute.toString().padLeft(2, '0'),
+            "${widget.initial.hour.toString().padLeft(2, '0')}:${widget.initial.minute.toString().padLeft(2, '0')}",
         decoration: const InputDecoration(labelText: 'Time (HH:mm)'),
         validator: (text) =>
             parseTime(text ?? '') == null ? 'Enter a valid time' : null,

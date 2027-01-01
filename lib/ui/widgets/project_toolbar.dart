@@ -3,70 +3,105 @@ import 'package:flutter/material.dart';
 import '../../state/workspace.dart';
 import '../views/preferences.dart';
 
-class ProjectToolbar extends StatefulWidget {
+class ProjectToolbar extends StatelessWidget {
   final WorkspaceController workspace;
   const ProjectToolbar({super.key, required this.workspace});
-  @override
-  State<ProjectToolbar> createState() => _ProjectToolbarState();
-}
 
-class _ProjectToolbarState extends State<ProjectToolbar> {
-  String? active;
-  @override
-  Widget build(BuildContext context) {
-    final w = widget.workspace;
-    final project = w.selected.substring(8);
-    final views = w.views.where((v) => v['projectId'] == project);
-    return SingleChildScrollView(
-      scrollDirection: Axis.horizontal,
-      child: Row(
-        children: [
-          ChoiceChip(
-            label: const Text('Default'),
-            selected: active == null,
-            onSelected: (_) => setState(() {
-              active = null;
-              w.activeViewId = null;
-              final settings = w.projects.firstWhere((p) => p['id'] == project);
-              w.configure(
-                layout: settings['layout'] as String? ?? 'List',
-                group: settings['group'] as String? ?? 'None',
-                sort: settings['sort'] as String? ?? 'Manual',
-              );
-            }),
-          ),
-          for (final v in views)
-            ChoiceChip(
-              label: Text(v['name'] as String),
-              selected: active == v['id'],
-              onSelected: (_) => setState(() {
-                active = v['id'] as String;
-                w.activeViewId = active;
-                w.configure(
-                  layout: v['layout'] as String,
-                  group: v['group'] as String,
-                  sort: v['sort'] as String,
-                );
-              }),
-            ),
-          IconButton(
-            tooltip: 'Save view',
-            icon: const Icon(Icons.add),
-            onPressed: () async {
-              final name = await askText(context, 'Save view name');
-              if (name != null && name.isNotEmpty) {
-                await w.addEntity('view', {
-                  'name': name,
-                  'projectId': project,
-                  'layout': w.layout,
-                  'group': w.group,
-                  'sort': w.sort,
-                });
-              }
-            },
-          ),
-        ],
-      ),
-    );
+  void selectDefault() {
+    workspace.selectProjectView(null);
   }
+
+  void selectView(Map<String, dynamic> view) {
+    workspace.selectProjectView(view['id'] as String);
+  }
+
+  Future<void> manageView(
+    BuildContext context,
+    Map<String, dynamic> view,
+    String action,
+  ) async {
+    if (action == 'rename') {
+      final name = await askText(
+        context,
+        'Rename view',
+        initial: view['name'] as String,
+      );
+      if (name != null && name.isNotEmpty) {
+        await workspace.saveView({...view, 'name': name});
+      }
+    } else if (action == 'delete') {
+      final confirmed = await showDialog<bool>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: const Text('Delete view?'),
+          content: Text(view['name'] as String),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context, false),
+              child: const Text('Cancel'),
+            ),
+            TextButton(
+              onPressed: () => Navigator.pop(context, true),
+              child: const Text('Delete'),
+            ),
+          ],
+        ),
+      );
+      if (confirmed == true) await workspace.deleteView(view['id'] as String);
+    }
+  }
+
+  Future<void> createView(BuildContext context) async {
+    final project = workspace.selected.substring(8);
+    final name = await askText(context, 'Save view name');
+    if (name == null || name.isEmpty) return;
+    await workspace.addEntity('view', {
+      'name': name,
+      'projectId': project,
+      'layout': workspace.layout,
+      'group': workspace.group,
+      'sort': workspace.sort,
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) => SingleChildScrollView(
+    scrollDirection: Axis.horizontal,
+    child: Row(
+      children: [
+        ChoiceChip(
+          label: const Text('Default'),
+          selected: workspace.activeViewId == null,
+          onSelected: (_) => selectDefault(),
+        ),
+        for (final view in workspace.views.where(
+          (v) => v['projectId'] == workspace.selected.substring(8),
+        ))
+          Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              ChoiceChip(
+                label: Text(view['name'] as String),
+                selected: workspace.activeViewId == view['id'],
+                onSelected: (_) => selectView(view),
+              ),
+              PopupMenuButton<String>(
+                tooltip: 'View actions',
+                onSelected: (action) => manageView(context, view, action),
+                itemBuilder: (_) => const [
+                  PopupMenuItem(value: 'rename', child: Text('Rename')),
+                  PopupMenuItem(value: 'delete', child: Text('Delete')),
+                ],
+                icon: const Icon(Icons.more_vert, size: 18),
+              ),
+            ],
+          ),
+        IconButton(
+          tooltip: 'Save view',
+          onPressed: () => createView(context),
+          icon: const Icon(Icons.add),
+        ),
+      ],
+    ),
+  );
 }

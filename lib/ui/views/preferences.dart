@@ -67,10 +67,16 @@ Future<int?> askColor(BuildContext context, int initial) =>
 
 class PreferencesView extends StatelessWidget {
   final WorkspaceController workspace;
-  const PreferencesView({super.key, required this.workspace});
+  final ScrollController? scrollController;
+  const PreferencesView({
+    super.key,
+    required this.workspace,
+    this.scrollController,
+  });
   @override
   Widget build(BuildContext context) {
     return SingleChildScrollView(
+      controller: scrollController,
       padding: const EdgeInsets.all(24),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,

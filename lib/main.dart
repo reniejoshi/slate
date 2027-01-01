@@ -88,105 +88,174 @@ class PlannerShell extends StatefulWidget {
 class _PlannerShellState extends State<PlannerShell> {
   late final TaskTimer timer = TaskTimer(widget.workspace);
   WorkspaceController get w => widget.workspace;
+
+  @override
+  void initState() {
+    super.initState();
+    HardwareKeyboard.instance.addHandler(keyAction);
+  }
+
   @override
   void dispose() {
+    HardwareKeyboard.instance.removeHandler(keyAction);
     timer.dispose();
-    focus.dispose();
+    scroll.dispose();
     super.dispose();
   }
 
-  KeyEventResult keyAction(FocusNode node, KeyEvent event) {
-    if (event is! KeyDownEvent) return KeyEventResult.ignored;
+  bool keyAction(KeyEvent event) {
+    if (event is! KeyDownEvent || !mounted) return false;
     final keyboard = HardwareKeyboard.instance;
-    if (!keyboard.isControlPressed) return KeyEventResult.ignored;
-    if (event.logicalKey == LogicalKeyboardKey.keyB) w.toggleSidebar();
-    if (event.logicalKey == LogicalKeyboardKey.keyP) {
+    final key = event.logicalKey;
+    final focusContext = FocusManager.instance.primaryFocus?.context;
+    final editing =
+        focusContext != null &&
+        (focusContext.widget is EditableText ||
+            focusContext.findAncestorWidgetOfExactType<EditableText>() != null);
+    final navigator = Navigator.of(context);
+    if (navigator.canPop()) {
+      if (!editing &&
+          key == LogicalKeyboardKey.keyX &&
+          !keyboard.isControlPressed &&
+          !keyboard.isAltPressed &&
+          !keyboard.isMetaPressed) {
+        navigator.maybePop();
+        return true;
+      }
+      return false;
+    }
+    final control = keyboard.isControlPressed || keyboard.isMetaPressed;
+    if (keyboard.isControlPressed && key == LogicalKeyboardKey.tab) {
+      w.cycleView(backward: keyboard.isShiftPressed);
+      return true;
+    }
+    if (keyboard.isAltPressed && key == LogicalKeyboardKey.arrowLeft) {
+      w.navigateBack();
+      return true;
+    }
+    if (keyboard.isAltPressed && key == LogicalKeyboardKey.arrowRight) {
+      w.navigateForward();
+      return true;
+    }
+    if (control && key == LogicalKeyboardKey.comma) {
+      w.navigate('Preferences');
+      return true;
+    }
+    if (control && key == LogicalKeyboardKey.keyP) {
       palette(commands: keyboard.isShiftPressed);
+      return true;
+    }
+    if (editing) return false;
+    if (keyboard.isShiftPressed && key == LogicalKeyboardKey.keyT) {
+      palette(commands: false);
+      return true;
+    }
+    if (!control &&
+        !keyboard.isAltPressed &&
+        !keyboard.isShiftPressed &&
+        (key == LogicalKeyboardKey.keyJ || key == LogicalKeyboardKey.keyK)) {
+      if (scroll.hasClients) {
+        final position = scroll.position;
+        scroll.animateTo(
+          (position.pixels + (key == LogicalKeyboardKey.keyJ ? 80 : -80)).clamp(
+            position.minScrollExtent,
+            position.maxScrollExtent,
+          ),
+          duration: const Duration(milliseconds: 120),
+          curve: Curves.easeOut,
+        );
+      }
+      return true;
+    }
+    if (!control) return false;
+    if (key == LogicalKeyboardKey.keyB) {
+      w.toggleSidebar();
+      return true;
     }
     if (event.logicalKey == LogicalKeyboardKey.digit1) w.navigate('Inbox');
     if (event.logicalKey == LogicalKeyboardKey.digit2) w.navigate('Today');
     if (event.logicalKey == LogicalKeyboardKey.digit3) w.navigate('Calendar');
     if (event.logicalKey == LogicalKeyboardKey.digit4) w.navigate('Milestones');
-    final handled = {
-      LogicalKeyboardKey.keyB,
-      LogicalKeyboardKey.keyP,
-      LogicalKeyboardKey.keyI,
-      LogicalKeyboardKey.keyU,
-      LogicalKeyboardKey.keyE,
-      LogicalKeyboardKey.keyK,
-      LogicalKeyboardKey.keyS,
+    return {
       LogicalKeyboardKey.digit1,
       LogicalKeyboardKey.digit2,
       LogicalKeyboardKey.digit3,
       LogicalKeyboardKey.digit4,
-    };
-    return handled.contains(event.logicalKey)
-        ? KeyEventResult.handled
-        : KeyEventResult.ignored;
+    }.contains(key);
   }
 
   @override
   Widget build(BuildContext context) {
-    return Focus(
-      focusNode: focus,
-      autofocus: true,
-      onKeyEvent: keyAction,
-      child: Scaffold(
-        body: Column(
-          children: [
-            Expanded(
-              child: Row(
-                children: [
-                  if (w.sidebar)
-                    WorkspaceSidebar(
-                      workspace: w,
-                      addProject: addProject,
-                      editProject: (project) =>
-                          showProjectActions(context, w, project),
-                    ),
-                  Expanded(
-                    child: Column(
-                      children: [
-                        _TopBar(
-                          workspace: w,
-                          onPalette: () => palette(commands: true),
-                        ),
-                        Expanded(
-                          child: w.selected == 'Preferences'
-                              ? PreferencesView(workspace: w)
-                              : w.selected == 'Milestones'
-                              ? MilestonesView(workspace: w)
-                              : Column(
-                                  children: [
-                                    if (w.selected.startsWith('project:'))
-                                      ProjectToolbar(
-                                        key: ValueKey(w.selected),
-                                        workspace: w,
-                                      ),
-                                    Expanded(
-                                      child: TaskView(
-                                        workspace: w,
-                                        timer: timer,
-                                        action: taskAction,
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                        ),
-                      ],
-                    ),
+    return Scaffold(
+      body: Column(
+        children: [
+          Expanded(
+            child: Row(
+              children: [
+                if (w.sidebar)
+                  WorkspaceSidebar(
+                    workspace: w,
+                    addProject: addProject,
+                    editProject: (project) =>
+                        showProjectActions(context, w, project),
                   ),
-                ],
-              ),
+                Expanded(
+                  child: Column(
+                    children: [
+                      if (!w.sidebar)
+                        Align(
+                          alignment: Alignment.centerLeft,
+                          child: IconButton(
+                            tooltip: 'Show sidebar',
+                            onPressed: w.toggleSidebar,
+                            icon: const Icon(
+                              Icons.view_sidebar_outlined,
+                              size: 18,
+                            ),
+                          ),
+                        ),
+                      Expanded(
+                        child: w.selected == 'Preferences'
+                            ? PreferencesView(
+                                workspace: w,
+                                scrollController: scroll,
+                              )
+                            : w.selected == 'Milestones'
+                            ? MilestonesView(
+                                workspace: w,
+                                scrollController: scroll,
+                              )
+                            : Column(
+                                children: [
+                                  if (w.selected.startsWith('project:'))
+                                    ProjectToolbar(
+                                      key: ValueKey(w.selected),
+                                      workspace: w,
+                                    ),
+                                  Expanded(
+                                    child: TaskView(
+                                      workspace: w,
+                                      timer: timer,
+                                      scrollController: scroll,
+                                      action: taskAction,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
             ),
-            _StatusBar(workspace: w, timer: timer),
-          ],
-        ),
+          ),
+          _StatusBar(workspace: w, timer: timer),
+        ],
       ),
     );
   }
 
-  final focus = FocusNode();
+  final scroll = ScrollController();
   Future<void> addProject() async {
     await showProjectActions(context, w);
   }
@@ -409,41 +478,6 @@ class _PlannerShellState extends State<PlannerShell> {
   }
 }
 
-class _TopBar extends StatelessWidget {
-  final WorkspaceController workspace;
-  final VoidCallback onPalette;
-  const _TopBar({required this.workspace, required this.onPalette});
-  @override
-  Widget build(BuildContext context) {
-    final c = context.slate;
-    return Container(
-      height: 54,
-      padding: const EdgeInsets.symmetric(horizontal: 18),
-      child: Row(
-        children: [
-          if (!workspace.sidebar)
-            IconButton(
-              onPressed: workspace.toggleSidebar,
-              icon: const Icon(Icons.menu, size: 18),
-            ),
-          const Spacer(),
-          InkWell(
-            onTap: onPalette,
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
-              decoration: BoxDecoration(border: Border.all(color: c['border'])),
-              child: Text(
-                '⌕  Commands   Ctrl+Shift+P',
-                style: TextStyle(color: c['muted'], fontSize: 11),
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
 class _StatusBar extends StatelessWidget {
   final WorkspaceController workspace;
   final TaskTimer timer;
@@ -486,11 +520,6 @@ class _StatusBar extends StatelessWidget {
             Text(
               '[SYNC: ${workspace.syncState}]',
               style: TextStyle(color: c['accent'], fontSize: 10),
-            ),
-            const SizedBox(width: 16),
-            Text(
-              '[P]riority [L]abel [D]ate [T]ime',
-              style: TextStyle(color: c['muted'], fontSize: 10),
             ),
           ],
         ),

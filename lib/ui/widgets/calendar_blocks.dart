@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 
 import '../../models/task.dart';
 import '../../models/theme.dart';
@@ -193,7 +192,7 @@ class _TimeSlot extends StatelessWidget {
               width: _gutter,
               child: hourStart
                   ? Text(
-                      (minute ~/ 60).toString().padLeft(2, '0') + ':00',
+                      "${(minute ~/ 60).toString().padLeft(2, '0')}:00",
                       style: TextStyle(color: colors['muted'], fontSize: 11),
                     )
                   : null,

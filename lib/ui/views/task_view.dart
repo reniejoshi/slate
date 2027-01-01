@@ -223,7 +223,13 @@ class TaskView extends StatelessWidget {
   List<String> _sections(List<Task> tasks) {
     if (workspace.selected.startsWith('project:') &&
         workspace.group == 'None') {
-      return workspace.displayProjectSections(workspace.selected.substring(8));
+      final sections = workspace.displayProjectSections(
+        workspace.selected.substring(8),
+      );
+      final quick = workspace.quickAdd;
+      if (quick != null && !sections.contains(quick.section))
+        sections.add(quick.section);
+      return sections;
     }
     final sections = tasks.map(_section).toSet().toList();
     if (sections.isEmpty && workspace.quickAdd != null) {
@@ -273,7 +279,7 @@ class _ProjectSectionPanes extends StatelessWidget {
             timer: timer,
             action: action,
             tasks: tasks
-                .where((task) => (task.section ?? 'Tasks') == section)
+                .where((task) => (task.section ?? '') == section)
                 .toList(),
           ),
         ),
@@ -353,7 +359,7 @@ class _TaskSectionState extends State<_TaskSection> {
             .firstOrNull?['id'],
       };
     }
-    return {'section': name == 'Tasks' ? null : name};
+    return {'section': name.isEmpty ? null : name};
   }
 
   Map<String, dynamic> fieldsForTask(Task task) {
@@ -411,6 +417,12 @@ class _TaskSectionState extends State<_TaskSection> {
         ),
         if (addingHere && !quick!.atTop) QuickTaskInput(workspace: workspace),
       ];
+      if (name.isEmpty && workspace.group == 'None') {
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: children,
+        );
+      }
       if (workspace.selected.startsWith('project:')) {
         if ((candidates.isNotEmpty || addingHere) && !paneExpanded) {
           WidgetsBinding.instance.addPostFrameCallback((_) {

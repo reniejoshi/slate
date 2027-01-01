@@ -32,7 +32,7 @@ class ProjectLayout extends StatelessWidget {
     final tasks = workspace.visible
         .where(
           (task) =>
-              tableSection == null || (task.section ?? 'Tasks') == tableSection,
+              tableSection == null || (task.section ?? '') == tableSection,
         )
         .toList();
     if (workspace.layout == 'Table') {
@@ -67,7 +67,7 @@ class ProjectLayout extends StatelessWidget {
           (tableSection == null || quickAdd.section == tableSection);
       final fields = <String, dynamic>{
         if (tableSection != null)
-          'section': tableSection == 'Tasks' ? null : tableSection,
+          'section': tableSection?.isEmpty ?? true ? null : tableSection,
       };
       return SingleChildScrollView(
         scrollDirection: Axis.horizontal,
@@ -197,9 +197,10 @@ class ProjectLayout extends StatelessWidget {
     final sections = workspace.selected.startsWith('project:')
         ? workspace.displayProjectSections(workspace.selected.substring(8))
         : <String>{
-            if (tasks.isEmpty) 'Tasks',
-            ...tasks.map((t) => t.section ?? 'Tasks'),
+            if (tasks.isEmpty) '',
+            ...tasks.map((t) => t.section ?? ''),
           }.toList();
+    if (sections.isEmpty) sections.add('');
     return SingleChildScrollView(
       scrollDirection: Axis.horizontal,
       child: Row(
@@ -235,7 +236,7 @@ class _BoardColumn extends StatelessWidget {
     child: DragTarget<Task>(
       onAcceptWithDetails: (d) => workspace.dropTask(
         d.data,
-        fields: {'section': section == 'Tasks' ? null : section},
+        fields: {'section': section.isEmpty ? null : section},
       ),
       builder: (context, candidates, _) => SizedBox(
         width: 260,
@@ -250,11 +251,11 @@ class _BoardColumn extends StatelessWidget {
                   in workspace
                       .visibleTaskTree(workspace.visible)
                       .map((entry) => entry.$1)
-                      .where((t) => (t.section ?? 'Tasks') == section)) ...[
+                      .where((t) => (t.section ?? '') == section)) ...[
                 TaskDropZone(
                   workspace: workspace,
                   beforeId: t.id,
-                  fields: {'section': section == 'Tasks' ? null : section},
+                  fields: {'section': section.isEmpty ? null : section},
                 ),
                 TaskRow(
                   task: t,
@@ -265,7 +266,7 @@ class _BoardColumn extends StatelessWidget {
               ],
               TaskDropZone(
                 workspace: workspace,
-                fields: {'section': section == 'Tasks' ? null : section},
+                fields: {'section': section.isEmpty ? null : section},
               ),
               if (workspace.quickAdd?.section == section &&
                   !workspace.quickAdd!.atTop)

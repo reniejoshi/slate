@@ -61,7 +61,7 @@ class _QuickTaskInputState extends State<QuickTaskInput> {
     return CommandInput(
       workspace: w,
       projectId: selected.startsWith('project:') ? selected.substring(8) : null,
-      section: w.group == 'None' && section != 'Tasks' ? section : null,
+      section: w.group == 'None' && section.isNotEmpty ? section : null,
       milestoneId: selected.startsWith('milestone:')
           ? selected.substring(10)
           : null,

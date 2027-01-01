@@ -392,7 +392,7 @@ class WorkspaceController extends ChangeNotifier {
     if (group == 'Date') {
       return task.scheduled == null ? 'Unscheduled' : dateText(task.scheduled!);
     }
-    return task.section ?? 'Tasks';
+    return selected.startsWith('project:') ? task.section ?? '' : '';
   }
 
   void openQuickTask({required bool atTop}) {
@@ -400,7 +400,7 @@ class WorkspaceController extends ChangeNotifier {
     final names = layout == 'Board' && selected.startsWith('project:')
         ? projectSections(selected.substring(8))
         : layout == 'Table'
-        ? <String>['Tasks']
+        ? <String>[]
         : selected.startsWith('project:') && group == 'None'
         ? projectSections(selected.substring(8))
         : visible.map(sectionFor).toSet().toList();
@@ -419,7 +419,7 @@ class WorkspaceController extends ChangeNotifier {
       section:
           target ??
           (names.isEmpty
-              ? 'Tasks'
+              ? ''
               : layout == 'Board' || atTop
               ? names.first
               : names.last),
@@ -523,18 +523,17 @@ class WorkspaceController extends ChangeNotifier {
       ..sort((a, b) => (a['order'] as int).compareTo(b['order'] as int));
     final projectTasks = tasks.where((t) => t.projectId == projectId);
     return {
-      if (projectTasks.any((t) => t.section == null)) 'Tasks',
+      if (projectTasks.any((t) => t.section == null)) '',
       for (final section in saved) section['name'] as String,
       for (final task in projectTasks)
         if (task.section != null) task.section!,
-      if (saved.isEmpty && projectTasks.isEmpty) 'Tasks',
     }.toList();
   }
 
   List<String> displayProjectSections(String projectId) {
     final sections = projectSections(projectId);
     if (slice == 'None' || sliceValue == null) return sections;
-    final shown = visible.map((task) => task.section ?? 'Tasks').toSet();
+    final shown = visible.map((task) => task.section ?? '').toSet();
     return sections.where(shown.contains).toList();
   }
 
@@ -545,7 +544,7 @@ class WorkspaceController extends ChangeNotifier {
         existing.any((s) => s.toLowerCase() == trimmed.toLowerCase())) {
       return false;
     }
-    for (final name in existing.where((name) => name != 'Tasks')) {
+    for (final name in existing.where((name) => name.isNotEmpty)) {
       if (sections.any(
         (s) => s['projectId'] == projectId && s['name'] == name,
       )) {

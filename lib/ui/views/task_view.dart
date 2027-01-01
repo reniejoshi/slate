@@ -4,6 +4,7 @@ import '../../models/task.dart';
 import '../../models/theme.dart';
 import '../../state/workspace.dart';
 import '../widgets/command_input.dart';
+import '../widgets/quick_task_input.dart';
 import '../widgets/calendar_blocks.dart';
 import '../widgets/daily_timebar.dart';
 import '../widgets/task_drop_zone.dart';
@@ -161,7 +162,8 @@ class TaskView extends StatelessWidget {
                                         .toList(),
                                   ),
                               const SizedBox(height: 16),
-                              if (!name.startsWith('milestone:'))
+                              if (!name.startsWith('milestone:') &&
+                                  workspace.quickAdd == null)
                                 CommandInput(workspace: workspace),
                             ],
                           ),
@@ -189,17 +191,20 @@ class TaskView extends StatelessWidget {
   }
 
   String _section(Task t) {
-    if (workspace.group == 'Priority') {
-      return workspace.priority(t.priorityId)?.name ?? 'No Priority';
-    }
-    if (workspace.group == 'Date') {
-      return t.scheduled == null ? 'Unscheduled' : dateText(t.scheduled!);
-    }
-    return t.section ?? 'Tasks';
+    return workspace.sectionFor(t);
   }
 
-  List<String> _sections(List<Task> tasks) =>
-      tasks.isEmpty ? [] : tasks.map(_section).toSet().toList();
+  List<String> _sections(List<Task> tasks) {
+    if (workspace.selected.startsWith('project:') &&
+        workspace.group == 'None') {
+      return workspace.projectSections(workspace.selected.substring(8));
+    }
+    final sections = tasks.map(_section).toSet().toList();
+    if (sections.isEmpty && workspace.quickAdd != null) {
+      sections.add(workspace.quickAdd!.section);
+    }
+    return sections;
+  }
 }
 
 class _TaskSection extends StatefulWidget {
@@ -257,7 +262,9 @@ class _TaskSectionState extends State<_TaskSection> {
       workspace.dropTask(d.data, fields: fields);
     },
     builder: (context, candidates, rejected) {
-      if (candidates.isNotEmpty && !expansion.isExpanded) {
+      final quick = workspace.quickAdd;
+      final addingHere = quick?.section == name;
+      if ((candidates.isNotEmpty || addingHere) && !expansion.isExpanded) {
         WidgetsBinding.instance.addPostFrameCallback((_) {
           if (mounted) expansion.expand();
         });
@@ -278,6 +285,7 @@ class _TaskSectionState extends State<_TaskSection> {
           ),
         ),
         children: [
+          if (addingHere && quick!.atTop) QuickTaskInput(workspace: workspace),
           for (final entry in workspace.visibleTaskTree(tasks)) ...[
             TaskDropZone(
               workspace: workspace,
@@ -295,6 +303,7 @@ class _TaskSectionState extends State<_TaskSection> {
             ),
           ],
           TaskDropZone(workspace: workspace, fields: fields),
+          if (addingHere && !quick!.atTop) QuickTaskInput(workspace: workspace),
         ],
       );
     },

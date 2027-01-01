@@ -28,6 +28,13 @@ class TaskRow extends StatelessWidget {
     return TaskHoverKeys(
       task: task,
       action: action,
+      onHoverChanged: (hovering) {
+        if (hovering) {
+          workspace.hoveredTaskId = task.id;
+        } else if (workspace.hoveredTaskId == task.id) {
+          workspace.hoveredTaskId = null;
+        }
+      },
       child: Draggable<Task>(
         data: task,
         feedback: Material(
@@ -38,9 +45,30 @@ class TaskRow extends StatelessWidget {
           ),
         ),
         child: Focus(
+          onFocusChange: (focused) {
+            if (focused) {
+              workspace.focusedTaskId = task.id;
+            } else if (workspace.focusedTaskId == task.id) {
+              workspace.focusedTaskId = null;
+            }
+          },
           onKeyEvent: (node, event) {
             if (event is! KeyDownEvent) return KeyEventResult.ignored;
+            if (HardwareKeyboard.instance.isControlPressed ||
+                HardwareKeyboard.instance.isAltPressed ||
+                HardwareKeyboard.instance.isMetaPressed) {
+              return KeyEventResult.ignored;
+            }
+            if (event.logicalKey == LogicalKeyboardKey.space &&
+                !HardwareKeyboard.instance.isControlPressed &&
+                !HardwareKeyboard.instance.isAltPressed &&
+                !HardwareKeyboard.instance.isMetaPressed) {
+              return KeyEventResult.handled;
+            }
             final key = event.logicalKey.keyLabel.toUpperCase();
+            if (HardwareKeyboard.instance.isShiftPressed && key != 'D') {
+              return KeyEventResult.ignored;
+            }
             if (['P', 'L', 'D', 'T'].contains(key)) {
               action(
                 task,

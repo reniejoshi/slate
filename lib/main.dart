@@ -145,7 +145,36 @@ class _PlannerShellState extends State<PlannerShell> {
       palette(commands: keyboard.isShiftPressed);
       return true;
     }
+    if (key == LogicalKeyboardKey.escape && w.quickAdd != null) {
+      w.closeQuickTask();
+      return true;
+    }
     if (editing) return false;
+    final plainKey = !control && !keyboard.isAltPressed;
+    final taskList =
+        w.selected != 'Calendar' &&
+        w.selected != 'Preferences' &&
+        w.selected != 'Milestones';
+    if (plainKey && taskList && key == LogicalKeyboardKey.keyA) {
+      w.openQuickTask(atTop: keyboard.isShiftPressed);
+      return true;
+    }
+    if (plainKey &&
+        !keyboard.isShiftPressed &&
+        key == LogicalKeyboardKey.keyS &&
+        w.selected.startsWith('project:')) {
+      addSection();
+      return true;
+    }
+    if (plainKey &&
+        !keyboard.isShiftPressed &&
+        key == LogicalKeyboardKey.space) {
+      final task = w.hoveredTask ?? timer.mostRecentTask;
+      if (task != null && !task.done) {
+        timer.toggle(task);
+        return true;
+      }
+    }
     if (keyboard.isShiftPressed && key == LogicalKeyboardKey.keyT) {
       palette(commands: false);
       return true;
@@ -256,6 +285,20 @@ class _PlannerShellState extends State<PlannerShell> {
   }
 
   final scroll = ScrollController();
+  Future<void> addSection() async {
+    final project = w.selected.substring(8);
+    final name = await askText(context, 'New section');
+    if (name == null || name.isEmpty) return;
+    final added = await w.addSection(project, name);
+    if (!added && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('A section with that name already exists.'),
+        ),
+      );
+    }
+  }
+
   Future<void> addProject() async {
     await showProjectActions(context, w);
   }
@@ -482,6 +525,12 @@ class _StatusBar extends StatelessWidget {
   final WorkspaceController workspace;
   final TaskTimer timer;
   const _StatusBar({required this.workspace, required this.timer});
+  String formatTime(int seconds) {
+    final absolute = seconds.abs();
+    final minutes = (absolute ~/ 60).toString().padLeft(2, '0');
+    final remainder = (absolute % 60).toString().padLeft(2, '0');
+    return '${seconds < 0 ? '-' : ''}$minutes:$remainder';
+  }
   @override
   Widget build(BuildContext context) {
     final c = context.slate;
@@ -507,7 +556,7 @@ class _StatusBar extends StatelessWidget {
               InkWell(
                 onTap: timer.stop,
                 child: Text(
-                  '■ ${timer.remaining}s',
+                  '■ ${formatTime(timer.remaining)}',
                   style: TextStyle(color: c['accent'], fontSize: 11),
                 ),
               ),

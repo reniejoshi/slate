@@ -9,7 +9,25 @@ import 'terminal_pane.dart';
 
 class CommandInput extends StatefulWidget {
   final WorkspaceController workspace;
-  const CommandInput({super.key, required this.workspace});
+  final String? projectId, section, milestoneId, priorityId;
+  final DateTime? scheduled;
+  final bool? atTop;
+  final bool autofocus;
+  final FocusNode? focusNode;
+  final VoidCallback? onAdded;
+  const CommandInput({
+    super.key,
+    required this.workspace,
+    this.projectId,
+    this.section,
+    this.milestoneId,
+    this.priorityId,
+    this.scheduled,
+    this.atTop,
+    this.autofocus = false,
+    this.focusNode,
+    this.onAdded,
+  });
   @override
   State<CommandInput> createState() => _CommandInputState();
 }
@@ -81,24 +99,35 @@ class _CommandInputState extends State<CommandInput> {
     if (title.isEmpty) return;
     await widget.workspace.addTask(
       title,
-      priorityId: capture.priorityId,
+      priorityId: capture.priorityId ?? widget.priorityId,
       minutes: capture.minutes,
-      allDay: date != null || widget.workspace.selected == 'Today',
+      atTop: widget.atTop,
+      section: widget.section,
+      milestoneId: widget.milestoneId,
+      allDay:
+          date != null ||
+          widget.scheduled != null ||
+          widget.workspace.selected == 'Today',
       projectId:
           capture.projectId ??
+          widget.projectId ??
           (widget.workspace.selected.startsWith('project:')
               ? widget.workspace.selected.substring(8)
               : null),
       scheduled:
           date ??
+          widget.scheduled ??
           (widget.workspace.selected == 'Today' ? DateTime.now() : null),
     );
+    if (!mounted) return;
+    if (widget.atTop != null) await widget.workspace.useManualSort();
     if (!mounted) return;
     controller.clear();
     setState(() {
       date = null;
       mode = '';
     });
+    widget.onAdded?.call();
   }
 
   @override
@@ -125,6 +154,8 @@ class _CommandInputState extends State<CommandInput> {
                     controller: controller,
                     child: TextField(
                       controller: controller,
+                      focusNode: widget.focusNode,
+                      autofocus: widget.autofocus,
                       onChanged: changed,
                       onSubmitted: (_) => submit(),
                       decoration: const InputDecoration(

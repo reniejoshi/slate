@@ -17,8 +17,13 @@ class WorkspaceController extends ChangeNotifier {
   final milestones = <Map<String, dynamic>>[];
   final labels = <String>[];
   final views = <Map<String, dynamic>>[];
+  final sections = <Map<String, dynamic>>[];
   final selectedTasks = <String>{};
   final collapsedTasks = <String>{};
+  String? focusedTaskId;
+  String? hoveredTaskId;
+  ({bool atTop, String section})? quickAdd;
+  int quickAddRequest = 0;
   final _history = <({String page, String? view})>[(page: 'Inbox', view: null)];
   int _historyIndex = 0;
   String? selectionAnchor;
@@ -64,6 +69,7 @@ class WorkspaceController extends ChangeNotifier {
     projects.addAll(await repository.read('project'));
     milestones.addAll(await repository.read('milestone'));
     views.addAll(await repository.read('view'));
+    sections.addAll(await repository.read('section'));
     final settings = await repository.read('settings');
     if (settings.isNotEmpty) {
       final s = settings.first;
@@ -157,6 +163,9 @@ class WorkspaceController extends ChangeNotifier {
     selected = name;
     activeViewId = null;
     selectedTasks.clear();
+    focusedTaskId = null;
+    hoveredTaskId = null;
+    quickAdd = null;
     selectionAnchor = null;
     showCompleted = false;
     layout = 'List';
@@ -177,6 +186,53 @@ class WorkspaceController extends ChangeNotifier {
       group = settings?['group'] as String? ?? 'None';
       sort = settings?['sort'] as String? ?? 'Manual';
     }
+    notifyListeners();
+  }
+
+  String sectionFor(Task task) {
+    if (group == 'Priority') {
+      return priority(task.priorityId)?.name ?? 'No Priority';
+    }
+    if (group == 'Date') {
+      return task.scheduled == null ? 'Unscheduled' : dateText(task.scheduled!);
+    }
+    return task.section ?? 'Tasks';
+  }
+
+  void openQuickTask({required bool atTop}) {
+    quickAddRequest++;
+    final names = layout == 'Board' && selected.startsWith('project:')
+        ? projectSections(selected.substring(8))
+        : layout == 'Table'
+        ? <String>['Tasks']
+        : selected.startsWith('project:') && group == 'None'
+        ? projectSections(selected.substring(8))
+        : visible.map(sectionFor).toSet().toList();
+    final current = currentTask;
+    final currentSection =
+        current != null && visible.any((t) => t.id == current.id)
+        ? sectionFor(current)
+        : null;
+    final target = layout == 'Board' || layout == 'Table'
+        ? null
+        : currentSection != null && names.contains(currentSection)
+        ? currentSection
+        : null;
+    quickAdd = (
+      atTop: atTop,
+      section:
+          target ??
+          (names.isEmpty
+              ? 'Tasks'
+              : layout == 'Board' || atTop
+              ? names.first
+              : names.last),
+    );
+    notifyListeners();
+  }
+
+  void closeQuickTask() {
+    quickAdd = null;
     notifyListeners();
   }
 
@@ -231,6 +287,9 @@ class WorkspaceController extends ChangeNotifier {
   Future<void> addTask(
     String title, {
     String? projectId,
+    String? section,
+    String? milestoneId,
+    bool? atTop,
     DateTime? scheduled,
     bool allDay = false,
     String? priorityId,
@@ -241,15 +300,100 @@ class WorkspaceController extends ChangeNotifier {
       title: title,
       updated: DateTime.now().toUtc(),
       projectId: projectId,
+      section: section,
+      milestoneId: milestoneId,
       scheduled: scheduled,
       allDay: allDay,
       priorityId: priorityId,
       minutes: minutes,
       order: tasks.isEmpty
           ? 0
+          : atTop == true
+          ? tasks.map((t) => t.order).reduce((a, b) => a < b ? a : b) - 1
           : tasks.map((t) => t.order).reduce((a, b) => a > b ? a : b) + 1,
     ),
   );
+
+  Task? get hoveredTask =>
+      tasks.where((task) => task.id == hoveredTaskId).firstOrNull;
+
+  Task? get currentTask {
+    final id = hoveredTaskId ?? focusedTaskId ?? selectedTasks.firstOrNull;
+    return tasks.where((task) => task.id == id).firstOrNull;
+  }
+
+  List<String> projectSections(String projectId) {
+    final saved = sections.where((s) => s['projectId'] == projectId).toList()
+      ..sort((a, b) => (a['order'] as int).compareTo(b['order'] as int));
+    final projectTasks = tasks.where((t) => t.projectId == projectId);
+    return {
+      if (projectTasks.any((t) => t.section == null)) 'Tasks',
+      for (final section in saved) section['name'] as String,
+      for (final task in projectTasks)
+        if (task.section != null) task.section!,
+      if (saved.isEmpty && projectTasks.isEmpty) 'Tasks',
+    }.toList();
+  }
+
+  Future<bool> addSection(String projectId, String name) async {
+    final trimmed = name.trim();
+    final existing = projectSections(projectId);
+    if (trimmed.isEmpty ||
+        existing.any((s) => s.toLowerCase() == trimmed.toLowerCase())) {
+      return false;
+    }
+    for (final name in existing.where((name) => name != 'Tasks')) {
+      if (sections.any(
+        (s) => s['projectId'] == projectId && s['name'] == name,
+      )) {
+        continue;
+      }
+      final section = <String, dynamic>{
+        'id': newId(),
+        'projectId': projectId,
+        'name': name,
+        'order': sections.where((s) => s['projectId'] == projectId).length,
+      };
+      await repository.save('section', section['id'] as String, section);
+      sections.add(section);
+    }
+    final section = <String, dynamic>{
+      'id': newId(),
+      'projectId': projectId,
+      'name': trimmed,
+      'order': sections.where((s) => s['projectId'] == projectId).length,
+    };
+    await repository.save('section', section['id'] as String, section);
+    sections.add(section);
+    if (selected == 'project:$projectId' && group != 'None') {
+      group = 'None';
+      final view = views.where((v) => v['id'] == activeViewId).firstOrNull;
+      if (view != null) {
+        await saveView({...view, 'group': group});
+      } else {
+        final project = projects.where((p) => p['id'] == projectId).firstOrNull;
+        if (project != null) await saveProject({...project, 'group': group});
+      }
+    }
+    notifyListeners();
+    return true;
+  }
+
+  Future<void> useManualSort() async {
+    if (sort == 'Manual') return;
+    sort = 'Manual';
+    final view = views.where((v) => v['id'] == activeViewId).firstOrNull;
+    if (view != null) {
+      await saveView({...view, 'sort': sort});
+    } else if (selected.startsWith('project:')) {
+      final project = projects
+          .where((p) => p['id'] == selected.substring(8))
+          .firstOrNull;
+      if (project != null) await saveProject({...project, 'sort': sort});
+    }
+    notifyListeners();
+  }
+
   Future<void> edit(Task task, Map<String, dynamic> fields) =>
       putTask(task.change(fields));
   Future<void> deleteTask(Task task) async {
@@ -345,6 +489,11 @@ class WorkspaceController extends ChangeNotifier {
   }
 
   Future<void> deleteProject(String id) async {
+    for (final section
+        in sections.where((s) => s['projectId'] == id).toList()) {
+      await repository.remove(section['id'] as String);
+      sections.remove(section);
+    }
     for (final task in List<Task>.of(tasks)) {
       if (task.projectId == id) await edit(task, {'projectId': null});
     }
@@ -489,6 +638,11 @@ class TaskTimer extends ChangeNotifier {
   Timer? _ticker;
   DateTime? started;
   Task? task;
+  String? _lastTaskId;
+  Task? get mostRecentTask {
+    final latest = workspace.tasks.where((t) => t.id == _lastTaskId).firstOrNull;
+    return latest == null || latest.done ? null : latest;
+  }
   int _accumulated = 0;
   bool get playing => started != null;
   bool isPlaying(Task t) => task?.id == t.id && playing;
@@ -498,6 +652,9 @@ class TaskTimer extends ChangeNotifier {
   int get remaining => (task?.minutes ?? 0) * 60 - elapsed;
 
   Future<void> toggle(Task t) async {
+    final latest = workspace.tasks.where((task) => task.id == t.id).firstOrNull;
+    if (latest == null || latest.done) return;
+    t = latest;
     if (task?.id != t.id) {
       await start(t);
     } else if (playing) {
@@ -508,8 +665,11 @@ class TaskTimer extends ChangeNotifier {
   }
 
   Future<void> start(Task t) async {
+    final latest = workspace.tasks.where((task) => task.id == t.id).firstOrNull;
+    if (latest == null || latest.done) return;
     if (task != null) await stop();
-    task = t;
+    task = latest;
+    _lastTaskId = latest.id;
     _accumulated = 0;
     resume();
   }

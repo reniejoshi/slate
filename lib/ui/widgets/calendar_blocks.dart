@@ -135,11 +135,19 @@ class _DayTimeline extends StatelessWidget {
                   16.0,
                   _hourHeight * 24,
                 ),
-                child: _CalendarBlock(
-                  key: ValueKey(block.task.id),
-                  task: block.task,
-                  workspace: workspace,
-                  action: action,
+                child: MouseRegion(
+                  onEnter: (_) => workspace.hoveredTaskId = block.task.id,
+                  onExit: (_) {
+                    if (workspace.hoveredTaskId == block.task.id) {
+                      workspace.hoveredTaskId = null;
+                    }
+                  },
+                  child: _CalendarBlock(
+                    key: ValueKey(block.task.id),
+                    task: block.task,
+                    workspace: workspace,
+                    action: action,
+                  ),
                 ),
               ),
           ],

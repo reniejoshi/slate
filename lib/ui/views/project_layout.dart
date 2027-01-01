@@ -7,6 +7,7 @@ import '../widgets/task_row.dart';
 import '../widgets/terminal_pane.dart';
 import '../widgets/task_drop_zone.dart';
 import '../widgets/markdown_title.dart';
+import '../widgets/quick_task_input.dart';
 import '../../models/theme.dart';
 
 class ProjectLayout extends StatelessWidget {
@@ -29,6 +30,8 @@ class ProjectLayout extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
+            if (workspace.quickAdd?.atTop == true)
+              SizedBox(width: 420, child: QuickTaskInput(workspace: workspace)),
             DataTable(
               dataRowMaxHeight: double.infinity,
               columns: const [
@@ -49,40 +52,51 @@ class ProjectLayout extends StatelessWidget {
                         : null,
                     cells: [
                       DataCell(
-                        Column(
-                          mainAxisSize: MainAxisSize.min,
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            TaskDropZone(workspace: workspace, beforeId: t.id),
-                            Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                if (workspace.tasks.any(
-                                  (child) => child.parentId == t.id,
-                                ))
-                                  IconButton(
-                                    tooltip: 'Toggle subtasks',
-                                    onPressed: () =>
-                                        workspace.toggleSubtasks(t.id),
-                                    icon: Icon(
-                                      workspace.collapsedTasks.contains(t.id)
-                                          ? Icons.arrow_drop_up
-                                          : Icons.arrow_drop_down,
+                        MouseRegion(
+                          onEnter: (_) => workspace.hoveredTaskId = t.id,
+                          onExit: (_) {
+                            if (workspace.hoveredTaskId == t.id) {
+                              workspace.hoveredTaskId = null;
+                            }
+                          },
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              TaskDropZone(
+                                workspace: workspace,
+                                beforeId: t.id,
+                              ),
+                              Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  if (workspace.tasks.any(
+                                    (child) => child.parentId == t.id,
+                                  ))
+                                    IconButton(
+                                      tooltip: 'Toggle subtasks',
+                                      onPressed: () =>
+                                          workspace.toggleSubtasks(t.id),
+                                      icon: Icon(
+                                        workspace.collapsedTasks.contains(t.id)
+                                            ? Icons.arrow_drop_up
+                                            : Icons.arrow_drop_down,
+                                      ),
+                                    ),
+                                  Draggable<Task>(
+                                    data: t,
+                                    feedback: Material(child: Text(t.title)),
+                                    child: MarkdownTitle(
+                                      t.title,
+                                      style: TextStyle(
+                                        color: context.slate['text'],
+                                      ),
                                     ),
                                   ),
-                                Draggable<Task>(
-                                  data: t,
-                                  feedback: Material(child: Text(t.title)),
-                                  child: MarkdownTitle(
-                                    t.title,
-                                    style: TextStyle(
-                                      color: context.slate['text'],
-                                    ),
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ],
+                                ],
+                              ),
+                            ],
+                          ),
                         ),
                         onTap: () {
                           if (HardwareKeyboard.instance.isShiftPressed) {
@@ -111,14 +125,18 @@ class ProjectLayout extends StatelessWidget {
               ],
             ),
             SizedBox(width: 250, child: TaskDropZone(workspace: workspace)),
+            if (workspace.quickAdd?.atTop == false)
+              SizedBox(width: 420, child: QuickTaskInput(workspace: workspace)),
           ],
         ),
       );
     }
-    final sections = {
-      if (tasks.isEmpty) 'Tasks',
-      ...tasks.map((t) => t.section ?? 'Tasks'),
-    };
+    final sections = workspace.selected.startsWith('project:')
+        ? workspace.projectSections(workspace.selected.substring(8))
+        : <String>{
+            if (tasks.isEmpty) 'Tasks',
+            ...tasks.map((t) => t.section ?? 'Tasks'),
+          }.toList();
     return SingleChildScrollView(
       scrollDirection: Axis.horizontal,
       child: Row(
@@ -162,6 +180,9 @@ class _BoardColumn extends StatelessWidget {
           title: section,
           child: Column(
             children: [
+              if (workspace.quickAdd?.section == section &&
+                  workspace.quickAdd!.atTop)
+                QuickTaskInput(workspace: workspace),
               for (final t
                   in workspace
                       .visibleTaskTree(workspace.visible)
@@ -183,6 +204,9 @@ class _BoardColumn extends StatelessWidget {
                 workspace: workspace,
                 fields: {'section': section == 'Tasks' ? null : section},
               ),
+              if (workspace.quickAdd?.section == section &&
+                  !workspace.quickAdd!.atTop)
+                QuickTaskInput(workspace: workspace),
             ],
           ),
         ),

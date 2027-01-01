@@ -7,11 +7,13 @@ class TaskHoverKeys extends StatefulWidget {
   final Task task;
   final void Function(Task, String) action;
   final Widget child;
+  final ValueChanged<bool>? onHoverChanged;
   const TaskHoverKeys({
     super.key,
     required this.task,
     required this.action,
     required this.child,
+    this.onHoverChanged,
   });
   @override
   State<TaskHoverKeys> createState() => _TaskHoverKeysState();
@@ -34,6 +36,7 @@ class _TaskHoverKeysState extends State<TaskHoverKeys> {
       return false;
     }
     final key = event.logicalKey.keyLabel.toUpperCase();
+    if (HardwareKeyboard.instance.isShiftPressed && key != 'D') return false;
     if (!['P', 'L', 'D', 'T'].contains(key)) return false;
     widget.action(
       widget.task,
@@ -45,18 +48,23 @@ class _TaskHoverKeysState extends State<TaskHoverKeys> {
   void enter(PointerEnterEvent event) {
     if (!hovering) {
       hovering = true;
+      widget.onHoverChanged?.call(true);
       HardwareKeyboard.instance.addHandler(handle);
     }
   }
 
   void exit(PointerExitEvent event) {
     hovering = false;
+    widget.onHoverChanged?.call(false);
     HardwareKeyboard.instance.removeHandler(handle);
   }
 
   @override
   void dispose() {
-    if (hovering) HardwareKeyboard.instance.removeHandler(handle);
+    if (hovering) {
+      HardwareKeyboard.instance.removeHandler(handle);
+      widget.onHoverChanged?.call(false);
+    }
     super.dispose();
   }
 

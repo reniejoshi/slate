@@ -94,10 +94,10 @@ class _PlannerShellState extends State<PlannerShell> {
     super.dispose();
   }
 
-  void keyAction(KeyEvent event) {
-    if (event is! KeyDownEvent) return;
+  KeyEventResult keyAction(FocusNode node, KeyEvent event) {
+    if (event is! KeyDownEvent) return KeyEventResult.ignored;
     final keyboard = HardwareKeyboard.instance;
-    if (!keyboard.isControlPressed) return;
+    if (!keyboard.isControlPressed) return KeyEventResult.ignored;
     if (event.logicalKey == LogicalKeyboardKey.keyB) w.toggleSidebar();
     if (event.logicalKey == LogicalKeyboardKey.keyP) {
       palette(commands: keyboard.isShiftPressed);
@@ -106,11 +106,27 @@ class _PlannerShellState extends State<PlannerShell> {
     if (event.logicalKey == LogicalKeyboardKey.digit2) w.navigate('Today');
     if (event.logicalKey == LogicalKeyboardKey.digit3) w.navigate('Calendar');
     if (event.logicalKey == LogicalKeyboardKey.digit4) w.navigate('Milestones');
+    final handled = {
+      LogicalKeyboardKey.keyB,
+      LogicalKeyboardKey.keyP,
+      LogicalKeyboardKey.keyI,
+      LogicalKeyboardKey.keyU,
+      LogicalKeyboardKey.keyE,
+      LogicalKeyboardKey.keyK,
+      LogicalKeyboardKey.keyS,
+      LogicalKeyboardKey.digit1,
+      LogicalKeyboardKey.digit2,
+      LogicalKeyboardKey.digit3,
+      LogicalKeyboardKey.digit4,
+    };
+    return handled.contains(event.logicalKey)
+        ? KeyEventResult.handled
+        : KeyEventResult.ignored;
   }
 
   @override
   Widget build(BuildContext context) {
-    return KeyboardListener(
+    return Focus(
       focusNode: focus,
       autofocus: true,
       onKeyEvent: keyAction,

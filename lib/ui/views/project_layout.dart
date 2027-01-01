@@ -1,9 +1,13 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../../models/task.dart';
 import '../../state/workspace.dart';
 import '../widgets/task_row.dart';
 import '../widgets/terminal_pane.dart';
+import '../widgets/task_drop_zone.dart';
+import '../widgets/markdown_title.dart';
+import '../../models/theme.dart';
 
 class ProjectLayout extends StatelessWidget {
   final WorkspaceController workspace;
@@ -22,36 +26,66 @@ class ProjectLayout extends StatelessWidget {
     if (workspace.layout == 'Table') {
       return SingleChildScrollView(
         scrollDirection: Axis.horizontal,
-        child: DataTable(
-          columns: const [
-            DataColumn(label: Text('Task')),
-            DataColumn(label: Text('Priority')),
-            DataColumn(label: Text('Scheduled')),
-            DataColumn(label: Text('Estimate')),
-          ],
-          rows: [
-            for (final t in tasks)
-              DataRow(
-                cells: [
-                  DataCell(
-                    Draggable<Task>(
-                      data: t,
-                      feedback: Material(child: Text(t.title)),
-                      child: Text(t.title),
-                    ),
-                    onTap: () => action(t, 'menu'),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            DataTable(
+              columns: const [
+                DataColumn(label: Text('Task')),
+                DataColumn(label: Text('Priority')),
+                DataColumn(label: Text('Scheduled')),
+                DataColumn(label: Text('Estimate')),
+              ],
+              rows: [
+                for (final t in tasks)
+                  DataRow(
+                    color: workspace.selectedTasks.contains(t.id)
+                        ? WidgetStatePropertyAll(context.slate['highlight'])
+                        : null,
+                    cells: [
+                      DataCell(
+                        Column(
+                          mainAxisSize: MainAxisSize.min,
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            TaskDropZone(workspace: workspace, beforeId: t.id),
+                            Draggable<Task>(
+                              data: t,
+                              feedback: Material(child: Text(t.title)),
+                              child: MarkdownTitle(
+                                t.title,
+                                style: TextStyle(color: context.slate['text']),
+                              ),
+                            ),
+                          ],
+                        ),
+                        onTap: () {
+                          if (HardwareKeyboard.instance.isShiftPressed) {
+                            workspace.toggleTaskSelection(t.id);
+                          } else {
+                            action(t, 'menu');
+                          }
+                        },
+                      ),
+                      DataCell(
+                        Text(workspace.priority(t.priorityId)?.name ?? '—'),
+                        onTap: () => action(t, 'P'),
+                      ),
+                      DataCell(
+                        Text(
+                          t.scheduled == null ? '—' : dateText(t.scheduled!),
+                        ),
+                        onTap: () => action(t, 'D'),
+                      ),
+                      DataCell(
+                        Text('${t.minutes}m'),
+                        onTap: () => action(t, 'T'),
+                      ),
+                    ],
                   ),
-                  DataCell(
-                    Text(workspace.priority(t.priorityId)?.name ?? '—'),
-                    onTap: () => action(t, 'P'),
-                  ),
-                  DataCell(
-                    Text(t.scheduled == null ? '—' : dateText(t.scheduled!)),
-                    onTap: () => action(t, 'D'),
-                  ),
-                  DataCell(Text('${t.minutes}m'), onTap: () => action(t, 'T')),
-                ],
-              ),
+              ],
+            ),
+            SizedBox(width: 250, child: TaskDropZone(workspace: workspace)),
           ],
         ),
       );
@@ -93,7 +127,10 @@ class _BoardColumn extends StatelessWidget {
   Widget build(BuildContext context) => Padding(
     padding: const EdgeInsets.only(right: 12),
     child: DragTarget<Task>(
-      onAcceptWithDetails: (d) => workspace.edit(d.data, {'section': section}),
+      onAcceptWithDetails: (d) => workspace.dropTask(
+        d.data,
+        fields: {'section': section == 'Tasks' ? null : section},
+      ),
       builder: (context, candidates, _) => SizedBox(
         width: 260,
         child: TerminalPane(
@@ -102,13 +139,23 @@ class _BoardColumn extends StatelessWidget {
             children: [
               for (final t in workspace.visible.where(
                 (t) => (t.section ?? 'Tasks') == section,
-              ))
+              )) ...[
+                TaskDropZone(
+                  workspace: workspace,
+                  beforeId: t.id,
+                  fields: {'section': section == 'Tasks' ? null : section},
+                ),
                 TaskRow(
                   task: t,
                   workspace: workspace,
                   timer: timer,
                   action: action,
                 ),
+              ],
+              TaskDropZone(
+                workspace: workspace,
+                fields: {'section': section == 'Tasks' ? null : section},
+              ),
             ],
           ),
         ),

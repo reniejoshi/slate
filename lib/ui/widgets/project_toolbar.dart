@@ -26,7 +26,13 @@ class _ProjectToolbarState extends State<ProjectToolbar> {
             selected: active == null,
             onSelected: (_) => setState(() {
               active = null;
-              w.configure(layout: 'List', group: 'None', sort: 'Priority');
+              w.activeViewId = null;
+              final settings = w.projects.firstWhere((p) => p['id'] == project);
+              w.configure(
+                layout: settings['layout'] as String? ?? 'List',
+                group: settings['group'] as String? ?? 'None',
+                sort: settings['sort'] as String? ?? 'Manual',
+              );
             }),
           ),
           for (final v in views)
@@ -35,6 +41,7 @@ class _ProjectToolbarState extends State<ProjectToolbar> {
               selected: active == v['id'],
               onSelected: (_) => setState(() {
                 active = v['id'] as String;
+                w.activeViewId = active;
                 w.configure(
                   layout: v['layout'] as String,
                   group: v['group'] as String,
@@ -58,30 +65,6 @@ class _ProjectToolbarState extends State<ProjectToolbar> {
               }
             },
           ),
-          for (final layout in ['List', 'Table', 'Board'])
-            ChoiceChip(
-              label: Text(layout),
-              selected: w.layout == layout,
-              onSelected: (_) => w.configure(layout: layout),
-            ),
-          for (final field in ['group', 'sort'])
-            DropdownButton<String>(
-              value: field == 'group' ? w.group : w.sort,
-              items: [
-                for (final value
-                    in field == 'group'
-                        ? ['None', 'Priority', 'Date', 'Section']
-                        : ['Priority', 'Title', 'Date'])
-                  DropdownMenuItem(value: value, child: Text('$field: $value')),
-              ],
-              onChanged: (v) {
-                if (field == 'group') {
-                  w.configure(group: v);
-                } else {
-                  w.configure(sort: v);
-                }
-              },
-            ),
         ],
       ),
     );

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../state/workspace.dart';
+import 'hex_color_field.dart';
 
 Future<void> showProjectActions(
   BuildContext context,
@@ -21,6 +22,18 @@ class _ProjectActions extends StatefulWidget {
 }
 
 class _ProjectActionsState extends State<_ProjectActions> {
+  late final Map<String, dynamic>? activeView =
+      widget.workspace.selected == 'project:${widget.project?['id']}'
+      ? widget.workspace.views
+            .where((v) => v['id'] == widget.workspace.activeViewId)
+            .firstOrNull
+      : null;
+  late String layout =
+      (activeView ?? widget.project)?['layout'] as String? ?? 'List';
+  late String group =
+      (activeView ?? widget.project)?['group'] as String? ?? 'None';
+  late String sort =
+      (activeView ?? widget.project)?['sort'] as String? ?? 'Manual';
   late String name = widget.project?['name'] as String? ?? '';
   late String color = widget.project?['color'] as String? ?? 'A3BE8C';
   late final fields = Map<String, String>.from(
@@ -38,8 +51,22 @@ class _ProjectActionsState extends State<_ProjectActions> {
       'name': name.trim(),
       'color': color.replaceAll('#', '').toUpperCase(),
       'fields': fields,
+      if (activeView == null) 'layout': layout,
+      if (activeView == null) 'group': group,
+      if (activeView == null) 'sort': sort,
     };
     await widget.workspace.saveProject(project);
+    if (activeView != null) {
+      await widget.workspace.saveView({
+        ...activeView!,
+        'layout': layout,
+        'group': group,
+        'sort': sort,
+      });
+    }
+    if (widget.workspace.selected == 'project:${project['id']}') {
+      widget.workspace.configure(layout: layout, group: group, sort: sort);
+    }
     if (mounted) Navigator.pop(context);
   }
 
@@ -89,15 +116,30 @@ class _ProjectActionsState extends State<_ProjectActions> {
                 onSaved: (value) => name = value!,
               ),
               const SizedBox(height: 12),
-              TextFormField(
-                initialValue: color,
-                decoration: const InputDecoration(labelText: 'Color hex'),
-                validator: (value) =>
-                    RegExp(r'^#?[0-9a-fA-F]{6}$').hasMatch(value?.trim() ?? '')
-                    ? null
-                    : 'Enter six hex digits',
-                onSaved: (value) => color = value!.trim(),
+              HexColorField(
+                initial: parseHex(color) ?? 0xffa3be8c,
+                onChanged: (value) => color = colorHex(Color(value)),
               ),
+              const SizedBox(height: 16),
+              const Text('View settings'),
+              for (final setting in [
+                ('View type', layout, ['List', 'Table', 'Board']),
+                ('Group by', group, ['None', 'Priority', 'Date', 'Section']),
+                ('Sort by', sort, ['Manual', 'Priority', 'Title', 'Date']),
+              ])
+                DropdownButtonFormField<String>(
+                  decoration: InputDecoration(labelText: setting.$1),
+                  initialValue: setting.$2,
+                  items: [
+                    for (final value in setting.$3)
+                      DropdownMenuItem(value: value, child: Text(value)),
+                  ],
+                  onChanged: (value) => setState(() {
+                    if (setting.$1 == 'View type') layout = value!;
+                    if (setting.$1 == 'Group by') group = value!;
+                    if (setting.$1 == 'Sort by') sort = value!;
+                  }),
+                ),
               const SizedBox(height: 16),
               const Text('Fields'),
               for (final key in fields.keys.toList())

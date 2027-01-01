@@ -9,6 +9,7 @@ import '../widgets/terminal_pane.dart';
 import '../widgets/task_row.dart';
 import '../widgets/command_input.dart';
 import '../widgets/daily_timebar.dart';
+import '../widgets/task_drop_zone.dart';
 
 class TaskView extends StatelessWidget {
   final WorkspaceController workspace;
@@ -158,14 +159,6 @@ class TaskView extends StatelessWidget {
                               const SizedBox(height: 16),
                               if (!name.startsWith('milestone:'))
                                 CommandInput(workspace: workspace),
-                              TextButton(
-                                onPressed: workspace.toggleCompleted,
-                                child: Text(
-                                  workspace.showCompleted
-                                      ? 'Hide completed'
-                                      : 'Show completed',
-                                ),
-                              ),
                             ],
                           ),
                         ),
@@ -205,7 +198,7 @@ class TaskView extends StatelessWidget {
       tasks.isEmpty ? [] : tasks.map(_section).toSet().toList();
 }
 
-class _TaskSection extends StatelessWidget {
+class _TaskSection extends StatefulWidget {
   final String name;
   final WorkspaceController workspace;
   final TaskTimer timer;
@@ -219,40 +212,85 @@ class _TaskSection extends StatelessWidget {
     required this.tasks,
   });
   @override
+  State<_TaskSection> createState() => _TaskSectionState();
+}
+
+class _TaskSectionState extends State<_TaskSection> {
+  final expansion = ExpansibleController();
+  WorkspaceController get workspace => widget.workspace;
+  String get name => widget.name;
+  List<Task> get tasks => widget.tasks;
+  TaskTimer get timer => widget.timer;
+  void Function(Task, String) get action => widget.action;
+
+  Map<String, dynamic> get fields {
+    if (workspace.group == 'Priority') {
+      return {
+        'priorityId': workspace.priorities
+            .where((p) => p.name == name)
+            .firstOrNull
+            ?.id,
+      };
+    }
+    if (workspace.group == 'Date') {
+      return {'scheduled': DateTime.tryParse(name)?.toIso8601String()};
+    }
+    return {'section': name == 'Tasks' ? null : name};
+  }
+
+  @override
+  void dispose() {
+    expansion.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) => DragTarget<Task>(
     onAcceptWithDetails: (d) {
-      if (workspace.group == 'Priority') {
-        final matches = workspace.priorities.where((p) => p.name == name);
-        workspace.edit(d.data, {'priorityId': matches.firstOrNull?.id});
-      } else if (workspace.group == 'Date') {
-        workspace.edit(d.data, {
-          'scheduled': DateTime.tryParse(name)?.toIso8601String(),
-        });
-      } else {
-        workspace.edit(d.data, {'section': name});
-      }
+      workspace.dropTask(d.data, fields: fields);
     },
-    builder: (context, candidates, rejected) => ExpansionTile(
-      initiallyExpanded: true,
-      tilePadding: EdgeInsets.zero,
-      childrenPadding: EdgeInsets.zero,
-      title: Text(
-        name.toUpperCase(),
-        style: TextStyle(fontSize: 11, color: context.slate['muted']),
-      ),
-      children: [
-        for (final entry in nestTasks(tasks))
-          Padding(
-            padding: EdgeInsets.only(left: 18.0 * entry.$2),
-            child: TaskRow(
-              task: entry.$1,
-              workspace: workspace,
-              timer: timer,
-              action: action,
-            ),
+    builder: (context, candidates, rejected) {
+      if (candidates.isNotEmpty && !expansion.isExpanded) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) expansion.expand();
+        });
+      }
+      return ExpansionTile(
+        controller: expansion,
+        initiallyExpanded: true,
+        tilePadding: EdgeInsets.zero,
+        childrenPadding: EdgeInsets.zero,
+        title: Text(
+          name.toUpperCase(),
+          style: TextStyle(
+            fontSize: 11,
+            color: context.slate['muted'],
+            backgroundColor: candidates.isEmpty
+                ? null
+                : context.slate['highlight'],
           ),
-      ],
-    ),
+        ),
+        children: [
+          for (final entry in nestTasks(tasks)) ...[
+            TaskDropZone(
+              workspace: workspace,
+              beforeId: entry.$1.id,
+              fields: fields,
+            ),
+            Padding(
+              padding: EdgeInsets.only(left: 18.0 * entry.$2),
+              child: TaskRow(
+                task: entry.$1,
+                workspace: workspace,
+                timer: timer,
+                action: action,
+              ),
+            ),
+          ],
+          TaskDropZone(workspace: workspace, fields: fields),
+        ],
+      );
+    },
   );
 }
 

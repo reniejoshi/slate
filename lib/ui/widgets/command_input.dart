@@ -5,6 +5,7 @@ import '../../models/task_capture.dart';
 import '../../models/theme.dart';
 import '../../state/workspace.dart';
 import 'terminal_pane.dart';
+import 'markdown_shortcuts.dart';
 
 class CommandInput extends StatefulWidget {
   final WorkspaceController workspace;
@@ -119,14 +120,17 @@ class _CommandInputState extends State<CommandInput> {
                   ),
                 ),
                 Expanded(
-                  child: TextField(
+                  child: MarkdownShortcuts(
                     controller: controller,
-                    onChanged: changed,
-                    onSubmitted: (_) => submit(),
-                    decoration: const InputDecoration(
-                      border: InputBorder.none,
-                      isDense: true,
-                      hintText: 'Capture a task...  ! priority  # project',
+                    child: TextField(
+                      controller: controller,
+                      onChanged: changed,
+                      onSubmitted: (_) => submit(),
+                      decoration: const InputDecoration(
+                        border: InputBorder.none,
+                        isDense: true,
+                        hintText: 'Capture a task...  ! priority  # project',
+                      ),
                     ),
                   ),
                 ),

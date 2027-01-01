@@ -1,8 +1,18 @@
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:markdown/markdown.dart' as md;
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../models/theme.dart';
+
+class _UnderlineSyntax extends md.InlineSyntax {
+  _UnderlineSyntax() : super(r'<u>(.*?)</u>');
+  @override
+  bool onMatch(md.InlineParser parser, Match match) {
+    parser.addNode(md.Element.text('u', match.group(1)!));
+    return true;
+  }
+}
 
 class MarkdownTitle extends StatefulWidget {
   final String title;
@@ -14,7 +24,6 @@ class MarkdownTitle extends StatefulWidget {
 }
 
 class _MarkdownTitleState extends State<MarkdownTitle> {
-  static final links = RegExp(r'\[([^\]]+)\]\((https?://[^\s)]+)\)');
   final recognizers = <TapGestureRecognizer>[];
 
   void clearRecognizers() {
@@ -30,29 +39,65 @@ class _MarkdownTitleState extends State<MarkdownTitle> {
     super.dispose();
   }
 
+  InlineSpan span(md.Node node, [GestureRecognizer? inherited]) {
+    if (node is md.Text) {
+      return TextSpan(text: node.text, recognizer: inherited);
+    }
+    if (node is! md.Element) return const TextSpan();
+    TextStyle? style;
+    GestureRecognizer? recognizer;
+    switch (node.tag) {
+      case 'strong':
+        style = const TextStyle(fontWeight: FontWeight.bold);
+      case 'em':
+        style = const TextStyle(fontStyle: FontStyle.italic);
+      case 'u':
+        style = const TextStyle(decoration: TextDecoration.underline);
+      case 'del':
+        style = const TextStyle(decoration: TextDecoration.lineThrough);
+      case 'code':
+        style = const TextStyle(
+          fontFamily: 'JetBrains Mono',
+          backgroundColor: Color(0xff30343b),
+        );
+      case 'a':
+        final uri = Uri.tryParse(node.attributes['href'] ?? '');
+        if (uri != null && (uri.scheme == 'https' || uri.scheme == 'http')) {
+          final tap = TapGestureRecognizer()..onTap = () => launchUrl(uri);
+          recognizers.add(tap);
+          recognizer = tap;
+          style = TextStyle(
+            color: context.slate['accent'],
+            decoration: TextDecoration.underline,
+          );
+        }
+    }
+    return TextSpan(
+      style: style,
+      recognizer: recognizer,
+      children: node.children
+          ?.map((child) => span(child, recognizer ?? inherited))
+          .toList(),
+      text: node.children == null ? node.textContent : null,
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     clearRecognizers();
-    final spans = <InlineSpan>[];
-    var offset = 0;
-    for (final match in links.allMatches(widget.title)) {
-      spans.add(TextSpan(text: widget.title.substring(offset, match.start)));
-      final uri = Uri.parse(match.group(2)!);
-      final recognizer = TapGestureRecognizer()..onTap = () => launchUrl(uri);
-      recognizers.add(recognizer);
-      spans.add(
-        TextSpan(
-          text: match.group(1),
-          style: TextStyle(
-            color: context.slate['accent'],
-            decoration: TextDecoration.underline,
-          ),
-          recognizer: recognizer,
-        ),
-      );
-      offset = match.end;
-    }
-    spans.add(TextSpan(text: widget.title.substring(offset)));
-    return Text.rich(TextSpan(style: widget.style, children: spans));
+    final document = md.Document(
+      extensionSet: md.ExtensionSet.gitHubFlavored,
+      inlineSyntaxes: [_UnderlineSyntax()],
+      encodeHtml: false,
+    );
+    return Text.rich(
+      TextSpan(
+        style: widget.style,
+        children: document
+            .parseInline(widget.title)
+            .map((node) => span(node))
+            .toList(),
+      ),
+    );
   }
 }

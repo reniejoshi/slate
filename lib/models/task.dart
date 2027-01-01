@@ -9,6 +9,7 @@ class Task {
   final List<String> labels;
   final DateTime? scheduled, deadline;
   final int minutes, actualSeconds;
+  final int order;
   final bool done;
   final DateTime updated;
 
@@ -27,6 +28,7 @@ class Task {
     this.deadline,
     this.minutes = 30,
     this.actualSeconds = 0,
+    this.order = 0,
     this.done = false,
   });
 
@@ -44,6 +46,7 @@ class Task {
     'deadline': deadline?.toIso8601String(),
     'minutes': minutes,
     'actualSeconds': actualSeconds,
+    'order': order,
     'done': done,
     'updated': updated.toIso8601String(),
   };
@@ -63,6 +66,7 @@ class Task {
     deadline: DateTime.tryParse(j['deadline'] as String? ?? ''),
     minutes: j['minutes'] as int? ?? 30,
     actualSeconds: j['actualSeconds'] as int? ?? 0,
+    order: j['order'] as int? ?? 0,
     done: j['done'] as bool? ?? false,
   );
 

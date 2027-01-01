@@ -18,6 +18,7 @@ class WorkspaceController extends ChangeNotifier {
   final labels = <String>[];
   final views = <Map<String, dynamic>>[];
   final selectedTasks = <String>{};
+  String? selectionAnchor;
   Map<String, int> colors = Map.of(defaultColors);
   String token = '';
   String syncState = 'LOCAL';
@@ -26,7 +27,8 @@ class WorkspaceController extends ChangeNotifier {
   bool showCompleted = false;
   String layout = 'List';
   String group = 'None';
-  String sort = 'Priority';
+  String sort = 'Manual';
+  String? activeViewId;
   void refresh() => notifyListeners();
   void setSyncState(String value) {
     syncState = value;
@@ -81,15 +83,38 @@ class WorkspaceController extends ChangeNotifier {
       '';
   void navigate(String name) {
     selected = name;
+    activeViewId = null;
     selectedTasks.clear();
+    selectionAnchor = null;
     showCompleted = false;
     layout = 'List';
     group = 'None';
+    sort = 'Manual';
+    if (name.startsWith('project:')) {
+      final project = projects
+          .where((p) => p['id'] == name.substring(8))
+          .firstOrNull;
+      layout = project?['layout'] as String? ?? 'List';
+      group = project?['group'] as String? ?? 'None';
+      sort = project?['sort'] as String? ?? 'Manual';
+    }
     notifyListeners();
   }
 
   void toggleTaskSelection(String id) {
-    if (!selectedTasks.add(id)) selectedTasks.remove(id);
+    final ids = visible.map((t) => t.id).toList();
+    final from = ids.indexOf(selectionAnchor ?? '');
+    final to = ids.indexOf(id);
+    if (selectedTasks.contains(id)) {
+      selectedTasks.remove(id);
+    } else if (selectedTasks.isNotEmpty && from >= 0 && to >= 0 && from != to) {
+      final start = from < to ? from : to;
+      final end = from > to ? from : to;
+      selectedTasks.addAll(ids.sublist(start, end + 1));
+    } else {
+      selectedTasks.add(id);
+    }
+    selectionAnchor = id;
     notifyListeners();
   }
 
@@ -139,6 +164,9 @@ class WorkspaceController extends ChangeNotifier {
       scheduled: scheduled,
       priorityId: priorityId,
       minutes: minutes,
+      order: tasks.isEmpty
+          ? 0
+          : tasks.map((t) => t.order).reduce((a, b) => a > b ? a : b) + 1,
     ),
   );
   Future<void> edit(Task task, Map<String, dynamic> fields) =>
@@ -211,6 +239,14 @@ class WorkspaceController extends ChangeNotifier {
     notifyListeners();
   }
 
+  Future<void> saveView(Map<String, dynamic> view) async {
+    final id = view['id'] as String;
+    await repository.save('view', id, view);
+    final index = views.indexWhere((v) => v['id'] == id);
+    if (index >= 0) views[index] = view;
+    notifyListeners();
+  }
+
   Future<void> deleteProject(String id) async {
     for (final task in List<Task>.of(tasks)) {
       if (task.projectId == id) await edit(task, {'projectId': null});
@@ -251,9 +287,7 @@ class WorkspaceController extends ChangeNotifier {
     final result = tasks.where((t) {
       if (t.done && !showCompleted) return false;
       if (selected == 'Inbox') {
-        return t.projectId == null &&
-            t.scheduled == null &&
-            t.todoistId == null;
+        return t.projectId == null && t.scheduled == null;
       }
       if (selected == 'Today') {
         return t.scheduled != null && sameDay(t.scheduled!, now);
@@ -271,6 +305,12 @@ class WorkspaceController extends ChangeNotifier {
       return false;
     }).toList();
     result.sort((a, b) {
+      if (sort == 'Manual') {
+        final comparison = a.order.compareTo(b.order);
+        return comparison != 0
+            ? comparison
+            : tasks.indexOf(a).compareTo(tasks.indexOf(b));
+      }
       if (sort == 'Title') return a.title.compareTo(b.title);
       if (sort == 'Date') {
         return (a.scheduled ?? DateTime(9999)).compareTo(
@@ -288,6 +328,57 @@ class WorkspaceController extends ChangeNotifier {
     this.layout = layout ?? this.layout;
     this.group = group ?? this.group;
     this.sort = sort ?? this.sort;
+    notifyListeners();
+  }
+
+  Future<void> dropTask(
+    Task dragged, {
+    String? beforeId,
+    Map<String, dynamic> fields = const {},
+  }) async {
+    if (dragged.id == beforeId) return;
+    final remaining = List<Task>.of(tasks)
+      ..sort((a, b) {
+        final comparison = a.order.compareTo(b.order);
+        return comparison != 0
+            ? comparison
+            : tasks.indexOf(a).compareTo(tasks.indexOf(b));
+      });
+    final shown = visible;
+    final shownIds = shown.map((t) => t.id).toSet();
+    final ordered = [
+      ...shown,
+      ...remaining.where((t) => !shownIds.contains(t.id)),
+    ];
+    final current = ordered.where((t) => t.id == dragged.id).firstOrNull;
+    if (current == null) return;
+    ordered.remove(current);
+    final index = beforeId == null
+        ? -1
+        : ordered.indexWhere((t) => t.id == beforeId);
+    ordered.insert(index < 0 ? ordered.length : index, current);
+    sort = 'Manual';
+    for (var i = 0; i < ordered.length; i++) {
+      final task = ordered[i];
+      final changes = <String, dynamic>{
+        if (task.id == dragged.id) ...fields,
+        'order': i,
+      };
+      if (task.order != i || (task.id == dragged.id && fields.isNotEmpty)) {
+        await edit(task, changes);
+      }
+    }
+    if (selected.startsWith('project:')) {
+      final project = projects
+          .where((p) => p['id'] == selected.substring(8))
+          .firstOrNull;
+      final view = views.where((v) => v['id'] == activeViewId).firstOrNull;
+      if (view != null) {
+        await saveView({...view, 'sort': 'Manual'});
+      } else if (project != null) {
+        await saveProject({...project, 'sort': 'Manual'});
+      }
+    }
     notifyListeners();
   }
 }

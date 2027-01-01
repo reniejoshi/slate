@@ -40,12 +40,24 @@ class TodoistSync {
     try {
       final initial = await _request([]);
       final projectIds = <String, String>{};
+      String? inboxProjectId;
       final projectUpdates = <Map<String, dynamic>>[];
       for (final raw in initial['projects'] as List? ?? []) {
         final project = raw as Map<String, dynamic>;
         if (project['is_deleted'] == true) continue;
         final remoteId = project['id'] as String;
         final name = project['name'] as String;
+        if (project['is_inbox_project'] == true) {
+          inboxProjectId = remoteId;
+          projectIds.remove(remoteId);
+          final legacy = workspace.projects
+              .where((p) => p['todoistId'] == remoteId)
+              .firstOrNull;
+          if (legacy != null) {
+            await workspace.deleteProject(legacy['id'] as String);
+          }
+          continue;
+        }
         final existing =
             workspace.projects
                 .where((p) => p['todoistId'] == remoteId)
@@ -190,8 +202,10 @@ class TodoistSync {
             'uuid': workspace.newId(),
             'args': {
               'content': task.title,
-              if (localProjects[task.projectId] != null)
-                'project_id': localProjects[task.projectId],
+              if (localProjects[task.projectId ?? ''] != null)
+                'project_id': localProjects[task.projectId ?? ''],
+              if (task.projectId == null && inboxProjectId != null)
+                'project_id': inboxProjectId,
               if (task.parentId != null)
                 'parent_id':
                     newTaskIds[task.parentId] ??

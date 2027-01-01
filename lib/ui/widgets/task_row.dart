@@ -54,25 +54,22 @@ class TaskRow extends StatelessWidget {
           },
           child: Builder(
             builder: (context) => InkWell(
-              onTap: () => Focus.of(context).requestFocus(),
+              onTap: () {
+                if (HardwareKeyboard.instance.isShiftPressed) {
+                  workspace.toggleTaskSelection(task.id);
+                } else {
+                  Focus.of(context).requestFocus();
+                }
+              },
               onDoubleTap: () => action(task, 'edit'),
               child: Container(
+                color: workspace.selectedTasks.contains(task.id)
+                    ? c['highlight']
+                    : null,
                 padding: const EdgeInsets.symmetric(vertical: 13),
                 child: Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    IconButton(
-                      tooltip: 'Select for bulk actions',
-                      visualDensity: VisualDensity.compact,
-                      onPressed: () => workspace.toggleTaskSelection(task.id),
-                      icon: Icon(
-                        workspace.selectedTasks.contains(task.id)
-                            ? Icons.check_box
-                            : Icons.check_box_outline_blank,
-                        size: 16,
-                        color: c['muted'],
-                      ),
-                    ),
                     InkWell(
                       onTap: () => workspace.edit(task, {'done': !task.done}),
                       child: Text(

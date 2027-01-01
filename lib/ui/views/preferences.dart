@@ -5,6 +5,8 @@ import '../../models/task.dart';
 import '../../state/workspace.dart';
 import '../../data/todoist_sync.dart';
 import '../widgets/terminal_pane.dart';
+import '../widgets/hex_color_field.dart';
+import '../widgets/markdown_shortcuts.dart';
 
 Future<String?> askText(
   BuildContext context,
@@ -39,10 +41,13 @@ class _TextPromptState extends State<_TextPrompt> {
   @override
   Widget build(BuildContext context) => AlertDialog(
     title: Text(widget.title),
-    content: TextField(
+    content: MarkdownShortcuts(
       controller: controller,
-      autofocus: true,
-      onSubmitted: (v) => Navigator.pop(context, v.trim()),
+      child: TextField(
+        controller: controller,
+        autofocus: true,
+        onSubmitted: (v) => Navigator.pop(context, v.trim()),
+      ),
     ),
     actions: [
       TextButton(
@@ -57,19 +62,8 @@ class _TextPromptState extends State<_TextPrompt> {
   );
 }
 
-Future<int?> askColor(BuildContext context, int initial) async {
-  final value = await askText(
-    context,
-    'Hex color',
-    initial: initial.toRadixString(16).substring(2).toUpperCase(),
-  );
-  if (value == null) return null;
-  final hex = int.tryParse(value.replaceAll('#', ''), radix: 16);
-  if (hex == null || hex > 0xffffff || value.replaceAll('#', '').length != 6) {
-    return null;
-  }
-  return 0xff000000 | hex;
-}
+Future<int?> askColor(BuildContext context, int initial) =>
+    pickHexColor(context, initial);
 
 class PreferencesView extends StatelessWidget {
   final WorkspaceController workspace;
@@ -153,7 +147,6 @@ class PreferencesView extends StatelessWidget {
                         child: const Icon(Icons.drag_handle),
                       ),
                       title: Text('[!${p.name.toUpperCase()}]'),
-                      subtitle: Text('Rank ${index + 1}'),
                       trailing: Wrap(
                         children: [
                           IconButton(

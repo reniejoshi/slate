@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 
 import '../../state/workspace.dart';
 import 'hex_color_field.dart';
+import 'project_icons.dart';
+import 'terminal_pane.dart';
 
 Future<void> showProjectActions(
   BuildContext context,
@@ -36,11 +38,9 @@ class _ProjectActionsState extends State<_ProjectActions> {
       (activeView ?? widget.project)?['sort'] as String? ?? 'Manual';
   late String name = widget.project?['name'] as String? ?? '';
   late String color = widget.project?['color'] as String? ?? 'A3BE8C';
-  late final fields = Map<String, String>.from(
-    widget.project?['fields'] as Map? ?? {},
-  );
+  late String icon = widget.project?['icon'] as String? ?? 'folder';
   final form = GlobalKey<FormState>();
-  String newField = '';
+  String? expandedSetting;
 
   Future<void> save() async {
     if (!form.currentState!.validate()) return;
@@ -50,7 +50,7 @@ class _ProjectActionsState extends State<_ProjectActions> {
       'id': widget.project?['id'] ?? widget.workspace.newId(),
       'name': name.trim(),
       'color': color.replaceAll('#', '').toUpperCase(),
-      'fields': fields,
+      'icon': icon,
       if (activeView == null) 'layout': layout,
       if (activeView == null) 'group': group,
       if (activeView == null) 'sort': sort,
@@ -118,71 +118,71 @@ class _ProjectActionsState extends State<_ProjectActions> {
               const SizedBox(height: 12),
               HexColorField(
                 initial: parseHex(color) ?? 0xffa3be8c,
-                onChanged: (value) => color = colorHex(Color(value)),
+                onChanged: (value) =>
+                    setState(() => color = colorHex(Color(value))),
               ),
               const SizedBox(height: 16),
-              const Text('View settings'),
-              for (final setting in [
-                ('View type', layout, ['List', 'Table', 'Board']),
-                ('Group by', group, ['None', 'Priority', 'Date', 'Section']),
-                ('Sort by', sort, ['Manual', 'Priority', 'Title', 'Date']),
-              ])
-                DropdownButtonFormField<String>(
-                  decoration: InputDecoration(labelText: setting.$1),
-                  initialValue: setting.$2,
-                  items: [
-                    for (final value in setting.$3)
-                      DropdownMenuItem(value: value, child: Text(value)),
-                  ],
-                  onChanged: (value) => setState(() {
-                    if (setting.$1 == 'View type') layout = value!;
-                    if (setting.$1 == 'Group by') group = value!;
-                    if (setting.$1 == 'Sort by') sort = value!;
-                  }),
-                ),
-              const SizedBox(height: 16),
-              const Text('Fields'),
-              for (final key in fields.keys.toList())
-                Row(
-                  key: ValueKey(key),
-                  children: [
-                    Expanded(
-                      child: TextFormField(
-                        initialValue: fields[key],
-                        decoration: InputDecoration(labelText: key),
-                        onChanged: (value) => fields[key] = value,
-                      ),
-                    ),
-                    IconButton(
-                      onPressed: () => setState(() => fields.remove(key)),
-                      icon: const Icon(Icons.close),
-                    ),
-                  ],
-                ),
               Row(
                 children: [
-                  Expanded(
-                    child: TextFormField(
-                      key: const ValueKey('new-field'),
-                      decoration: const InputDecoration(
-                        labelText: 'New field name',
+                  const Text('Project icon'),
+                  const SizedBox(width: 12),
+                  Builder(
+                    builder: (buttonContext) => IconButton(
+                      tooltip: 'Choose project icon',
+                      icon: Icon(
+                        projectIcon(icon),
+                        color: Color(parseHex(color) ?? 0xffa3be8c),
                       ),
-                      onChanged: (value) => newField = value.trim(),
+                      onPressed: () async {
+                        final selected = await pickProjectIcon(
+                          buttonContext,
+                          Color(parseHex(color) ?? 0xffa3be8c),
+                        );
+                        if (selected != null && mounted)
+                          setState(() => icon = selected);
+                      },
                     ),
                   ),
-                  IconButton(
-                    onPressed: () {
-                      if (newField.isNotEmpty &&
-                          !fields.containsKey(newField)) {
-                        setState(() {
-                          fields[newField] = '';
-                          newField = '';
-                        });
-                      }
-                    },
-                    icon: const Icon(Icons.add),
-                  ),
                 ],
+              ),
+              const SizedBox(height: 16),
+              TerminalPane(
+                title: 'View settings',
+                padding: const EdgeInsets.all(8),
+                child: Column(
+                  children: [
+                    for (final setting in [
+                      ('View type', layout, ['List', 'Table', 'Board']),
+                      (
+                        'Group by',
+                        group,
+                        ['None', 'Priority', 'Date', 'Section'],
+                      ),
+                      (
+                        'Sort by',
+                        sort,
+                        ['Manual', 'Priority', 'Title', 'Date'],
+                      ),
+                    ])
+                      _SettingChoice(
+                        label: setting.$1,
+                        value: setting.$2,
+                        options: setting.$3,
+                        expanded: expandedSetting == setting.$1,
+                        onToggle: () => setState(() {
+                          expandedSetting = expandedSetting == setting.$1
+                              ? null
+                              : setting.$1;
+                        }),
+                        onSelected: (value) => setState(() {
+                          if (setting.$1 == 'View type') layout = value;
+                          if (setting.$1 == 'Group by') group = value;
+                          if (setting.$1 == 'Sort by') sort = value;
+                          expandedSetting = null;
+                        }),
+                      ),
+                  ],
+                ),
               ),
             ],
           ),
@@ -197,6 +197,60 @@ class _ProjectActionsState extends State<_ProjectActions> {
         child: const Text('Cancel'),
       ),
       TextButton(onPressed: save, child: const Text('Save')),
+    ],
+  );
+}
+
+class _SettingChoice extends StatelessWidget {
+  final String label, value;
+  final List<String> options;
+  final bool expanded;
+  final VoidCallback onToggle;
+  final ValueChanged<String> onSelected;
+
+  const _SettingChoice({
+    required this.label,
+    required this.value,
+    required this.options,
+    required this.expanded,
+    required this.onToggle,
+    required this.onSelected,
+  });
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      TextButton(
+        onPressed: onToggle,
+        child: Row(
+          children: [
+            Expanded(
+              child: Text(
+                label,
+                style: const TextStyle(decoration: TextDecoration.none),
+              ),
+            ),
+            Text(
+              value,
+              style: const TextStyle(decoration: TextDecoration.none),
+            ),
+            Icon(expanded ? Icons.expand_less : Icons.expand_more),
+          ],
+        ),
+      ),
+      if (expanded)
+        for (final option in options)
+          TextButton(
+            onPressed: () => onSelected(option),
+            child: Align(
+              alignment: Alignment.centerLeft,
+              child: Text(
+                option,
+                style: const TextStyle(decoration: TextDecoration.none),
+              ),
+            ),
+          ),
     ],
   );
 }

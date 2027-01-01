@@ -9,6 +9,9 @@ class Task {
   final List<String> labels;
   final DateTime? scheduled, deadline;
   final int minutes, actualSeconds;
+  final int? blockMinutes;
+  final bool? _allDay;
+  bool get allDay => _allDay ?? false;
   final int order;
   final bool done;
   final DateTime updated;
@@ -27,10 +30,12 @@ class Task {
     this.scheduled,
     this.deadline,
     this.minutes = 30,
+    this.blockMinutes,
+    bool allDay = false,
     this.actualSeconds = 0,
     this.order = 0,
     this.done = false,
-  });
+  }) : _allDay = allDay;
 
   Map<String, dynamic> toJson() => {
     'id': id,
@@ -45,6 +50,8 @@ class Task {
     'scheduled': scheduled?.toIso8601String(),
     'deadline': deadline?.toIso8601String(),
     'minutes': minutes,
+    'blockMinutes': blockMinutes,
+    'allDay': allDay,
     'actualSeconds': actualSeconds,
     'order': order,
     'done': done,
@@ -65,6 +72,8 @@ class Task {
     scheduled: DateTime.tryParse(j['scheduled'] as String? ?? ''),
     deadline: DateTime.tryParse(j['deadline'] as String? ?? ''),
     minutes: j['minutes'] as int? ?? 30,
+    blockMinutes: j['blockMinutes'] as int?,
+    allDay: j['allDay'] as bool? ?? false,
     actualSeconds: j['actualSeconds'] as int? ?? 0,
     order: j['order'] as int? ?? 0,
     done: j['done'] as bool? ?? false,

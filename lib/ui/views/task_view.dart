@@ -4,6 +4,7 @@ import '../../models/task.dart';
 import '../../models/theme.dart';
 import '../../state/workspace.dart';
 import '../widgets/command_input.dart';
+import '../widgets/calendar_blocks.dart';
 import '../widgets/daily_timebar.dart';
 import '../widgets/task_drop_zone.dart';
 import '../widgets/task_row.dart';
@@ -103,6 +104,7 @@ class TaskView extends StatelessWidget {
                       if (name == 'Calendar')
                         CalendarBlocks(
                           workspace: workspace,
+                          action: action,
                           taskRow: (t) => TaskRow(
                             task: t,
                             workspace: workspace,
@@ -232,7 +234,10 @@ class _TaskSectionState extends State<_TaskSection> {
       };
     }
     if (workspace.group == 'Date') {
-      return {'scheduled': DateTime.tryParse(name)?.toIso8601String()};
+      return {
+        'scheduled': DateTime.tryParse(name)?.toIso8601String(),
+        'allDay': true,
+      };
     }
     return {'section': name == 'Tasks' ? null : name};
   }
@@ -290,198 +295,5 @@ class _TaskSectionState extends State<_TaskSection> {
         ],
       );
     },
-  );
-}
-
-class CalendarBlocks extends StatefulWidget {
-  final WorkspaceController workspace;
-  final Widget Function(Task) taskRow;
-  const CalendarBlocks({
-    super.key,
-    required this.workspace,
-    required this.taskRow,
-  });
-  @override
-  State<CalendarBlocks> createState() => _CalendarBlocksState();
-}
-
-class _CalendarBlocksState extends State<CalendarBlocks> {
-  DateTime day = DateTime.now();
-  @override
-  Widget build(BuildContext context) {
-    final c = context.slate;
-    final overdue = widget.workspace.tasks
-        .where(
-          (t) =>
-              !t.done &&
-              t.scheduled != null &&
-              DateTime(
-                t.scheduled!.year,
-                t.scheduled!.month,
-                t.scheduled!.day,
-              ).isBefore(
-                DateTime.now().copyWith(
-                  hour: 0,
-                  minute: 0,
-                  second: 0,
-                  millisecond: 0,
-                  microsecond: 0,
-                ),
-              ),
-        )
-        .toList();
-    return Column(
-      children: [
-        TerminalPane(
-          title: 'OVERDUE',
-          child: Column(
-            children: [
-              if (overdue.isEmpty)
-                Text('No overdue tasks', style: TextStyle(color: c['muted'])),
-              for (final t in overdue) widget.taskRow(t),
-            ],
-          ),
-        ),
-        const SizedBox(height: 16),
-        TerminalPane(
-          title: 'CALENDAR',
-          child: Column(
-            children: [
-              Row(
-                children: [
-                  IconButton(
-                    onPressed: () => setState(
-                      () => day = day.subtract(const Duration(days: 1)),
-                    ),
-                    icon: const Icon(Icons.chevron_left),
-                  ),
-                  Expanded(
-                    child: Text(dateText(day), textAlign: TextAlign.center),
-                  ),
-                  IconButton(
-                    onPressed: () =>
-                        setState(() => day = day.add(const Duration(days: 1))),
-                    icon: const Icon(Icons.chevron_right),
-                  ),
-                ],
-              ),
-              for (var hour = 0; hour < 24; hour++)
-                _HourSlot(
-                  day: day,
-                  hour: hour,
-                  workspace: widget.workspace,
-                  taskRow: widget.taskRow,
-                ),
-            ],
-          ),
-        ),
-      ],
-    );
-  }
-}
-
-class _HourSlot extends StatelessWidget {
-  final DateTime day;
-  final int hour;
-  final WorkspaceController workspace;
-  final Widget Function(Task) taskRow;
-  const _HourSlot({
-    required this.day,
-    required this.hour,
-    required this.workspace,
-    required this.taskRow,
-  });
-  @override
-  Widget build(BuildContext context) {
-    final c = context.slate;
-    final tasks = workspace.tasks.where(
-      (t) =>
-          !t.done &&
-          t.scheduled != null &&
-          sameDay(t.scheduled!, day) &&
-          t.scheduled!.hour == hour,
-    );
-    return DragTarget<Task>(
-      onAcceptWithDetails: (d) => workspace.edit(d.data, {
-        'scheduled': DateTime(
-          day.year,
-          day.month,
-          day.day,
-          hour,
-        ).toIso8601String(),
-      }),
-      builder: (context, candidates, rejected) => Container(
-        constraints: const BoxConstraints(minHeight: 48),
-        decoration: BoxDecoration(
-          color: candidates.isEmpty ? null : c['highlight'],
-          border: Border(top: BorderSide(color: c['border'])),
-        ),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Padding(
-              padding: const EdgeInsets.all(8),
-              child: Text(
-                '${hour.toString().padLeft(2, '0')}:00',
-                style: TextStyle(color: c['muted'], fontSize: 11),
-              ),
-            ),
-            Expanded(
-              child: Column(
-                children: [
-                  for (final t in tasks)
-                    _ResizableTask(
-                      task: t,
-                      workspace: workspace,
-                      child: taskRow(t),
-                    ),
-                ],
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _ResizableTask extends StatefulWidget {
-  final Task task;
-  final WorkspaceController workspace;
-  final Widget child;
-  const _ResizableTask({
-    required this.task,
-    required this.workspace,
-    required this.child,
-  });
-  @override
-  State<_ResizableTask> createState() => _ResizableTaskState();
-}
-
-class _ResizableTaskState extends State<_ResizableTask> {
-  double delta = 0;
-  @override
-  Widget build(BuildContext context) => Column(
-    children: [
-      widget.child,
-      MouseRegion(
-        cursor: SystemMouseCursors.resizeUpDown,
-        child: GestureDetector(
-          onVerticalDragUpdate: (d) => setState(() => delta += d.delta.dy),
-          onVerticalDragEnd: (_) {
-            final minutes = (widget.task.minutes + delta.round()).clamp(
-              1,
-              1440,
-            );
-            widget.workspace.edit(widget.task, {'minutes': minutes});
-            setState(() => delta = 0);
-          },
-          child: Text(
-            '··· ${(widget.task.minutes + delta.round()).clamp(1, 1440)}m ···',
-            style: TextStyle(color: context.slate['muted'], fontSize: 10),
-          ),
-        ),
-      ),
-    ],
   );
 }

@@ -153,6 +153,7 @@ class WorkspaceController extends ChangeNotifier {
     String title, {
     String? projectId,
     DateTime? scheduled,
+    bool allDay = false,
     String? priorityId,
     int minutes = 30,
   }) => putTask(
@@ -162,6 +163,7 @@ class WorkspaceController extends ChangeNotifier {
       updated: DateTime.now().toUtc(),
       projectId: projectId,
       scheduled: scheduled,
+      allDay: allDay,
       priorityId: priorityId,
       minutes: minutes,
       order: tasks.isEmpty

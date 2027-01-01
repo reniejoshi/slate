@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import 'ui/widgets/project_actions.dart';
+import 'ui/widgets/schedule_time.dart';
 
 import 'data/database.dart';
 import 'data/repository.dart';
@@ -223,14 +224,12 @@ class _PlannerShellState extends State<PlannerShell> {
           title: Text(task.title),
           children: [
             for (final entry in const [
-              ('editTitle', 'Rename'),
               ('P', 'Priority'),
               ('L', 'Labels'),
-              ('D', 'Schedule'),
+              ('D', 'Date'),
               ('deadline', 'Deadline'),
               ('T', 'Estimate'),
               ('assign', 'Project / milestone'),
-              ('section', 'Section'),
               ('delete', 'Delete'),
             ])
               SimpleDialogOption(
@@ -277,24 +276,28 @@ class _PlannerShellState extends State<PlannerShell> {
       );
       if (date != null) {
         var scheduled = date;
+        var allDay = false;
         if (action == 'D' && mounted) {
-          final time = await showTimePicker(
-            context: context,
-            initialTime: TimeOfDay.fromDateTime(
-              task.scheduled ?? DateTime.now(),
-            ),
+          final result = await chooseScheduleTime(
+            context,
+            TimeOfDay.fromDateTime(task.scheduled ?? DateTime.now()),
           );
-          if (time == null) return;
-          scheduled = DateTime(
-            date.year,
-            date.month,
-            date.day,
-            time.hour,
-            time.minute,
-          );
+          if (result == null) return;
+          final time = result.time;
+          allDay = time == null;
+          if (time != null) {
+            scheduled = DateTime(
+              date.year,
+              date.month,
+              date.day,
+              time.hour,
+              time.minute,
+            );
+          }
         }
         await w.edit(task, {
           action == 'D' ? 'scheduled' : 'deadline': scheduled.toIso8601String(),
+          if (action == 'D') 'allDay': allDay,
         });
       }
     } else if (action == 'T') {

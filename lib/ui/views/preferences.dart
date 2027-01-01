@@ -99,19 +99,21 @@ class PreferencesView extends StatelessWidget {
                   ListTile(
                     dense: true,
                     title: Text(key),
-                    trailing: TextButton(
-                      onPressed: () async {
-                        final color = await askColor(
-                          context,
-                          workspace.colors[key]!,
-                        );
-                        if (color != null) {
-                          workspace.colors[key] = color;
-                          await workspace.saveSettings();
-                        }
-                      },
-                      child: Text(
-                        '#${workspace.colors[key]!.toRadixString(16).substring(2).toUpperCase()}',
+                    trailing: Builder(
+                      builder: (buttonContext) => TextButton(
+                        onPressed: () async {
+                          final color = await askColor(
+                            buttonContext,
+                            workspace.colors[key]!,
+                          );
+                          if (color != null) {
+                            workspace.colors[key] = color;
+                            await workspace.saveSettings();
+                          }
+                        },
+                        child: Text(
+                          '#${workspace.colors[key]!.toRadixString(16).substring(2).toUpperCase()}',
+                        ),
                       ),
                     ),
                   ),
@@ -149,17 +151,22 @@ class PreferencesView extends StatelessWidget {
                       title: Text('[!${p.name.toUpperCase()}]'),
                       trailing: Wrap(
                         children: [
-                          IconButton(
-                            tooltip: 'Color',
-                            icon: Icon(Icons.circle, color: Color(p.color)),
-                            onPressed: () async {
-                              final color = await askColor(context, p.color);
-                              if (color != null) {
-                                await workspace.savePriority(
-                                  Priority(p.id, p.name, color, p.rank),
+                          Builder(
+                            builder: (buttonContext) => IconButton(
+                              tooltip: 'Color',
+                              icon: Icon(Icons.circle, color: Color(p.color)),
+                              onPressed: () async {
+                                final color = await askColor(
+                                  buttonContext,
+                                  p.color,
                                 );
-                              }
-                            },
+                                if (color != null) {
+                                  await workspace.savePriority(
+                                    Priority(p.id, p.name, color, p.rank),
+                                  );
+                                }
+                              },
+                            ),
                           ),
                           IconButton(
                             tooltip: 'Rename',

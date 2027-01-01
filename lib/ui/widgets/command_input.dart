@@ -83,6 +83,7 @@ class _CommandInputState extends State<CommandInput> {
       title,
       priorityId: capture.priorityId,
       minutes: capture.minutes,
+      allDay: date != null || widget.workspace.selected == 'Today',
       projectId:
           capture.projectId ??
           (widget.workspace.selected.startsWith('project:')

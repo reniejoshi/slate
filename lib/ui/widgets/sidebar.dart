@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../models/theme.dart';
 import '../../models/task.dart';
 import '../../state/workspace.dart';
+import 'project_icons.dart';
 
 class WorkspaceSidebar extends StatelessWidget {
   final WorkspaceController workspace;
@@ -85,6 +86,7 @@ class WorkspaceSidebar extends StatelessWidget {
                     workspace: workspace,
                     id: 'project:${p['id']}',
                     icon: '#',
+                    projectIconName: p['icon'] as String? ?? 'folder',
                     label: p['name'] as String,
                     color: Color(
                       0xff000000 |
@@ -161,6 +163,7 @@ class _NavItem extends StatelessWidget {
   final WorkspaceController workspace;
   final String id, icon, label;
   final Color? color;
+  final String? projectIconName;
   final VoidCallback? onActions;
   const _NavItem({
     required this.workspace,
@@ -168,6 +171,7 @@ class _NavItem extends StatelessWidget {
     required this.icon,
     required this.label,
     this.color,
+    this.projectIconName,
     this.onActions,
   });
   @override
@@ -200,13 +204,15 @@ class _NavItem extends StatelessWidget {
             children: [
               SizedBox(
                 width: 25,
-                child: Text(
-                  icon,
-                  style: TextStyle(
-                    color: color ?? (active ? c['accent'] : c['muted']),
-                    fontSize: 17,
-                  ),
-                ),
+                child: projectIconName != null
+                    ? Icon(projectIcon(projectIconName), size: 18, color: color)
+                    : Text(
+                        icon,
+                        style: TextStyle(
+                          color: color ?? (active ? c['accent'] : c['muted']),
+                          fontSize: 17,
+                        ),
+                      ),
               ),
               Expanded(
                 child: Text(

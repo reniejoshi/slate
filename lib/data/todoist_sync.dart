@@ -280,6 +280,7 @@ class TodoistSync {
           scheduled: DateTime.tryParse(
             (item['due'] as Map?)?['date'] as String? ?? '',
           ),
+          allDay: _isDateOnly((item['due'] as Map?)?['date']),
           deadline: DateTime.tryParse(
             (item['deadline'] as Map?)?['date'] as String? ?? '',
           ),
@@ -340,9 +341,12 @@ class TodoistSync {
       ...relations,
       'title': item['content'],
       'scheduled': (item['due'] as Map?)?['date'],
+      'allDay': _isDateOnly((item['due'] as Map?)?['date']),
       'deadline': (item['deadline'] as Map?)?['date'],
       'done': item['checked'] as bool? ?? false,
       'updated': updated.toIso8601String(),
     }),
   );
+
+  bool _isDateOnly(Object? value) => value is String && value.length == 10;
 }

@@ -151,6 +151,17 @@ class _PlannerShellState extends State<PlannerShell> {
     }
     if (editing) return false;
     final plainKey = !control && !keyboard.isAltPressed;
+    if (plainKey && key == LogicalKeyboardKey.delete) {
+      final task = w.hoveredTask;
+      if (task != null) {
+        if (keyboard.isShiftPressed) {
+          w.deleteTask(task);
+        } else {
+          taskAction(task, 'delete');
+        }
+        return true;
+      }
+    }
     final taskList =
         w.selected != 'Calendar' &&
         w.selected != 'Preferences' &&

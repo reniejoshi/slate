@@ -34,7 +34,9 @@ class TodoistSync {
     return data;
   }
 
-  Future<void> sync() async {
+  Future<void> sync() => workspace.withoutUndo(_sync);
+
+  Future<void> _sync() async {
     workspace.setSyncState('WORKING');
     workspace.refresh();
     try {

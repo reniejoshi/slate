@@ -202,14 +202,16 @@ class _TaskInlineEditorState extends State<TaskInlineEditor> {
       error = null;
     });
     try {
-      final newLabels = labels
-          .where((label) => !workspace.labels.contains(label))
-          .toList();
-      if (newLabels.isNotEmpty) {
-        workspace.labels.addAll(newLabels);
-        await workspace.saveSettings();
-      }
-      if (changes.isNotEmpty) await workspace.edit(latest, changes);
+      await workspace.performUndoable(() async {
+        final newLabels = labels
+            .where((label) => !workspace.labels.contains(label))
+            .toList();
+        if (newLabels.isNotEmpty) {
+          workspace.labels.addAll(newLabels);
+          await workspace.saveSettings();
+        }
+        if (changes.isNotEmpty) await workspace.edit(latest, changes);
+      });
       workspace.endTaskEdit(latest.id);
     } catch (exception, stack) {
       if (mounted) {

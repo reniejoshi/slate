@@ -101,30 +101,33 @@ class _CommandInputState extends State<CommandInput> {
           .trim();
     }
     if (title.isEmpty) return;
-    await widget.workspace.addTask(
-      title,
-      priorityId: capture.priorityId ?? widget.priorityId,
-      minutes: capture.minutes,
-      atTop: widget.atTop,
-      section: widget.section,
-      milestoneId: widget.milestoneId,
-      allDay:
-          date != null ||
-          (widget.scheduled != null && widget.scheduledAllDay) ||
-          widget.workspace.selected == 'Today',
-      projectId:
-          capture.projectId ??
-          widget.projectId ??
-          (widget.workspace.selected.startsWith('project:')
-              ? widget.workspace.selected.substring(8)
-              : null),
-      scheduled:
-          date ??
-          widget.scheduled ??
-          (widget.workspace.selected == 'Today' ? DateTime.now() : null),
-    );
-    if (!mounted) return;
-    if (widget.atTop != null) await widget.workspace.useManualSort();
+    final workspace = widget.workspace;
+    final atTop = widget.atTop;
+    await workspace.performUndoable(() async {
+      await workspace.addTask(
+        title,
+        priorityId: capture.priorityId ?? widget.priorityId,
+        minutes: capture.minutes,
+        atTop: widget.atTop,
+        section: widget.section,
+        milestoneId: widget.milestoneId,
+        allDay:
+            date != null ||
+            (widget.scheduled != null && widget.scheduledAllDay) ||
+            widget.workspace.selected == 'Today',
+        projectId:
+            capture.projectId ??
+            widget.projectId ??
+            (widget.workspace.selected.startsWith('project:')
+                ? widget.workspace.selected.substring(8)
+                : null),
+        scheduled:
+            date ??
+            widget.scheduled ??
+            (widget.workspace.selected == 'Today' ? DateTime.now() : null),
+      );
+      if (atTop != null) await workspace.useManualSort();
+    });
     if (!mounted) return;
     controller.clear();
     setState(() {

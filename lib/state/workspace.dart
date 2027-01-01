@@ -43,6 +43,8 @@ class WorkspaceController extends ChangeNotifier {
   String? sliceValue;
   String viewQuery = '';
   final _querySaves = <String, Timer>{};
+  final _queryWrites = <String, Future<void> Function()>{};
+  bool _undoing = false;
   static const sliceFields = [
     'None',
     'Priority',
@@ -62,12 +64,90 @@ class WorkspaceController extends ChangeNotifier {
 
   String newId() => const Uuid().v4();
 
-  Future<void> load() async {
+  bool get canUndo => repository.canUndo;
+
+  Future<T> _perform<T>(Future<T> Function() action) async {
+    try {
+      return await repository.recordChanges(action);
+    } finally {
+      notifyListeners();
+    }
+  }
+
+  Future<T> withoutUndo<T>(Future<T> Function() action) =>
+      repository.withoutUndo(action);
+  Future<T> performUndoable<T>(Future<T> Function() action) => _perform(action);
+
+  Future<void> putTask(Task task) => _perform(() => _putTask(task));
+  Future<void> deleteTask(Task task) => _perform(() => _deleteTask(task));
+  Future<void> savePriority(Priority p) => _perform(() => _savePriority(p));
+  Future<void> removePriority(Priority p, String? replacement) =>
+      _perform(() => _removePriority(p, replacement));
+  Future<void> reorderPriority(int from, int to) =>
+      _perform(() => _reorderPriority(from, to));
+  Future<void> addEntity(String kind, Map<String, dynamic> fields) =>
+      _perform(() => _addEntity(kind, fields));
+  Future<void> saveProject(Map<String, dynamic> project) =>
+      _perform(() => _saveProject(project));
+  Future<void> saveView(Map<String, dynamic> view) =>
+      _perform(() => _saveView(view));
+  Future<void> deleteView(String id) => _perform(() => _deleteView(id));
+  Future<void> deleteProject(String id) => _perform(() => _deleteProject(id));
+  Future<void> saveSettings() => _perform(_saveSettings);
+  Future<void> shutdownDay() => _perform(_shutdownDay);
+  Future<bool> addSection(String projectId, String name) =>
+      _perform(() => _addSection(projectId, name));
+  Future<void> useManualSort() => _perform(_useManualSort);
+  Future<void> assignSelectedMilestone(String? id) =>
+      _perform(() => _assignSelectedMilestone(id));
+  Future<void> dropTask(
+    Task dragged, {
+    String? beforeId,
+    Map<String, dynamic> fields = const {},
+  }) => _perform(() => _dropTask(dragged, beforeId: beforeId, fields: fields));
+
+  Future<bool> undo() async {
+    if (_undoing) return false;
+    _undoing = true;
+    try {
+      for (final timer in _querySaves.values) {
+        timer.cancel();
+      }
+      _querySaves.clear();
+      for (final write in _queryWrites.values.toList()) {
+        await write();
+      }
+      if (!await repository.undo()) return false;
+      final page = selected;
+      final view = activeViewId;
+      tasks.clear();
+      priorities.clear();
+      projects.clear();
+      milestones.clear();
+      views.clear();
+      sections.clear();
+      labels.clear();
+      colors = Map.of(defaultColors);
+      token = '';
+      await load(seedDefaults: false);
+      if (page.startsWith('project:') &&
+          !projects.any((project) => project['id'] == page.substring(8))) {
+        _navigate('Inbox');
+      } else {
+        _navigate(page, view);
+      }
+      return true;
+    } finally {
+      _undoing = false;
+    }
+  }
+
+  Future<void> load({bool seedDefaults = true}) async {
     tasks.addAll((await repository.read('task')).map(Task.fromJson));
     priorities.addAll(
       (await repository.read('priority')).map(Priority.fromJson),
     );
-    if (priorities.isEmpty) {
+    if (priorities.isEmpty && seedDefaults) {
       const names = ['Must', 'Should', 'Could', 'Upkeep', 'Busywork'];
       const shades = [
         0xffbf616a,
@@ -293,7 +373,7 @@ class WorkspaceController extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<void> assignSelectedMilestone(String? id) async {
+  Future<void> _assignSelectedMilestone(String? id) async {
     for (final task in List<Task>.of(tasks)) {
       if (selectedTasks.contains(task.id)) {
         await edit(task, {'milestoneId': id});
@@ -313,7 +393,7 @@ class WorkspaceController extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<void> putTask(Task task) async {
+  Future<void> _putTask(Task task) async {
     await repository.save('task', task.id, task.toJson());
     final index = tasks.indexWhere((t) => t.id == task.id);
     if (index < 0) {
@@ -382,7 +462,7 @@ class WorkspaceController extends ChangeNotifier {
     return sections.where(shown.contains).toList();
   }
 
-  Future<bool> addSection(String projectId, String name) async {
+  Future<bool> _addSection(String projectId, String name) async {
     final trimmed = name.trim();
     final existing = projectSections(projectId);
     if (trimmed.isEmpty ||
@@ -426,7 +506,7 @@ class WorkspaceController extends ChangeNotifier {
     return true;
   }
 
-  Future<void> useManualSort() async {
+  Future<void> _useManualSort() async {
     if (sort == 'Manual') return;
     sort = 'Manual';
     final view = views.where((v) => v['id'] == activeViewId).firstOrNull;
@@ -443,7 +523,7 @@ class WorkspaceController extends ChangeNotifier {
 
   Future<void> edit(Task task, Map<String, dynamic> fields) =>
       putTask(task.change(fields));
-  Future<void> deleteTask(Task task) async {
+  Future<void> _deleteTask(Task task) async {
     if (task.todoistId != null) {
       await repository.save('tombstone', 'deleted:${task.todoistId}', {
         'id': task.todoistId,
@@ -455,7 +535,7 @@ class WorkspaceController extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<void> savePriority(Priority p) async {
+  Future<void> _savePriority(Priority p) async {
     await repository.save('priority', p.id, p.toJson());
     priorities.removeWhere((x) => x.id == p.id);
     priorities.add(p);
@@ -463,7 +543,7 @@ class WorkspaceController extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<void> removePriority(Priority p, String? replacement) async {
+  Future<void> _removePriority(Priority p, String? replacement) async {
     for (final t in List<Task>.of(tasks)) {
       if (t.priorityId == p.id) await edit(t, {'priorityId': replacement});
     }
@@ -472,7 +552,7 @@ class WorkspaceController extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<void> reorderPriority(int from, int to) async {
+  Future<void> _reorderPriority(int from, int to) async {
     final ordered = List<Priority>.of(priorities);
     final moved = ordered.removeAt(from);
     ordered.insert(to, moved);
@@ -487,7 +567,7 @@ class WorkspaceController extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<void> addEntity(String kind, Map<String, dynamic> fields) async {
+  Future<void> _addEntity(String kind, Map<String, dynamic> fields) async {
     final item = {'id': newId(), ...fields};
     await repository.save(kind, item['id'] as String, item);
     (kind == 'project'
@@ -499,7 +579,7 @@ class WorkspaceController extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<void> saveProject(Map<String, dynamic> project) async {
+  Future<void> _saveProject(Map<String, dynamic> project) async {
     final id = project['id'] as String;
     await repository.save('project', id, project);
     final index = projects.indexWhere((p) => p['id'] == id);
@@ -511,7 +591,7 @@ class WorkspaceController extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<void> saveView(Map<String, dynamic> view) async {
+  Future<void> _saveView(Map<String, dynamic> view) async {
     final id = view['id'] as String;
     await repository.save('view', id, view);
     final index = views.indexWhere((v) => v['id'] == id);
@@ -519,7 +599,7 @@ class WorkspaceController extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<void> deleteView(String id) async {
+  Future<void> _deleteView(String id) async {
     final wasActive = activeViewId == id;
     await repository.remove(id);
     views.removeWhere((view) => view['id'] == id);
@@ -538,7 +618,7 @@ class WorkspaceController extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<void> deleteProject(String id) async {
+  Future<void> _deleteProject(String id) async {
     for (final section
         in sections.where((s) => s['projectId'] == id).toList()) {
       await repository.remove(section['id'] as String);
@@ -559,7 +639,7 @@ class WorkspaceController extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<void> saveSettings() async {
+  Future<void> _saveSettings() async {
     await repository.save('settings', 'settings', {
       'id': 'settings',
       'colors': colors,
@@ -569,7 +649,7 @@ class WorkspaceController extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<void> shutdownDay() async {
+  Future<void> _shutdownDay() async {
     final now = DateTime.now();
     for (final t in List<Task>.of(tasks)) {
       if (!t.done && t.scheduled != null && sameDay(t.scheduled!, now)) {
@@ -678,18 +758,24 @@ class WorkspaceController extends ChangeNotifier {
     entries[index] = entry;
     final id = entry['id'] as String;
     _querySaves.remove(id)?.cancel();
-    _querySaves[id] = Timer(const Duration(milliseconds: 400), () async {
+    Future<void> write() async {
       _querySaves.remove(id);
+      _queryWrites.remove(id);
       final latest = entries.where((item) => item['id'] == id).firstOrNull;
       if (latest == null) return;
       try {
-        await repository.save(isView ? 'view' : 'project', id, latest);
+        await _perform(
+          () => repository.save(isView ? 'view' : 'project', id, latest),
+        );
       } catch (error, stack) {
         FlutterError.reportError(
           FlutterErrorDetails(exception: error, stack: stack),
         );
       }
-    });
+    }
+
+    _queryWrites[id] = write;
+    _querySaves[id] = Timer(const Duration(milliseconds: 400), write);
     notifyListeners();
   }
 
@@ -782,7 +868,7 @@ class WorkspaceController extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<void> dropTask(
+  Future<void> _dropTask(
     Task dragged, {
     String? beforeId,
     Map<String, dynamic> fields = const {},

@@ -112,6 +112,20 @@ class _PlannerShellState extends State<PlannerShell> {
     super.dispose();
   }
 
+  Future<void> undoLastAction() async {
+    try {
+      await w.undo();
+    } catch (error, stack) {
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text('Undo failed: $error')));
+      }
+      FlutterError.reportError(
+        FlutterErrorDetails(exception: error, stack: stack),
+      );
+    }
+  }
+
   bool keyAction(KeyEvent event) {
     if (event is! KeyDownEvent || !mounted) return false;
     final keyboard = HardwareKeyboard.instance;
@@ -159,6 +173,10 @@ class _PlannerShellState extends State<PlannerShell> {
       return true;
     }
     if (editing) return false;
+    if (control && !keyboard.isShiftPressed && key == LogicalKeyboardKey.keyZ) {
+      undoLastAction();
+      return true;
+    }
     final plainKey = !control && !keyboard.isAltPressed;
     if (plainKey && key == LogicalKeyboardKey.delete) {
       final task = w.hoveredTask;

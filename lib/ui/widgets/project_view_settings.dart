@@ -16,7 +16,7 @@ class ProjectViewSettings extends StatelessWidget {
           'group',
           'Group by',
           workspace.group,
-          ['None', 'Priority', 'Date', 'Section'],
+          ['None', 'Priority', 'Date', 'Section', 'Label', 'Milestone'],
         ),
         (
           'sort',
@@ -38,6 +38,17 @@ class ProjectViewSettings extends StatelessWidget {
               ),
           ],
           child: Text(setting.$2 + '  ·  ' + setting.$3),
+        ),
+      if (workspace.layout == 'List')
+        MenuItemButton(
+          onPressed: () => workspace.setCompactRows(!workspace.compactRows),
+          leadingIcon: Icon(
+            workspace.compactRows
+                ? Icons.check_box
+                : Icons.check_box_outline_blank,
+            size: 16,
+          ),
+          child: const Text('Compact rows'),
         ),
     ],
     builder: (context, menu, _) => Semantics(

@@ -18,11 +18,13 @@ class MarkdownTitle extends StatefulWidget {
   final String title;
   final TextStyle style;
   final int? maxLines;
+  final bool softenEmoji;
   const MarkdownTitle(
     this.title, {
     super.key,
     required this.style,
     this.maxLines,
+    this.softenEmoji = false,
   });
 
   @override
@@ -47,6 +49,37 @@ class _MarkdownTitleState extends State<MarkdownTitle> {
 
   InlineSpan span(md.Node node, [GestureRecognizer? inherited]) {
     if (node is md.Text) {
+      if (widget.softenEmoji) {
+        final emoji = RegExp(
+          r'[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}](?:\uFE0F|[\u{1F3FB}-\u{1F3FF}]|\u200D[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}])*',
+          unicode: true,
+        );
+        final spans = <InlineSpan>[];
+        var offset = 0;
+        for (final match in emoji.allMatches(node.text)) {
+          spans.add(
+            TextSpan(
+              text: node.text.substring(offset, match.start),
+              recognizer: inherited,
+            ),
+          );
+          spans.add(
+            TextSpan(
+              text: match.group(0),
+              recognizer: inherited,
+              style: TextStyle(
+                fontSize: (widget.style.fontSize ?? 15) * .85,
+                color: context.slate['muted'],
+              ),
+            ),
+          );
+          offset = match.end;
+        }
+        spans.add(
+          TextSpan(text: node.text.substring(offset), recognizer: inherited),
+        );
+        return TextSpan(children: spans);
+      }
       return TextSpan(text: node.text, recognizer: inherited);
     }
     if (node is! md.Element) return const TextSpan();

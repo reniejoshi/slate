@@ -23,7 +23,10 @@ class WorkspaceController extends ChangeNotifier {
   final sections = <Map<String, dynamic>>[];
   final selectedTasks = <String>{};
   final collapsedTasks = <String>{};
+  final collapsedSections = <String>{};
   String? focusedTaskId;
+  String? keyboardTaskId;
+  int keyboardDirection = 1;
   String? hoveredTaskId;
   String? editingTaskId;
   String? editingField;
@@ -39,6 +42,7 @@ class WorkspaceController extends ChangeNotifier {
   bool sidebar = true;
   bool showCompleted = false;
   String layout = 'List';
+  bool compactRows = false;
   String group = 'None';
   String sort = 'Manual';
   String slice = 'None';
@@ -288,6 +292,8 @@ class WorkspaceController extends ChangeNotifier {
     activeViewId = null;
     selectedTasks.clear();
     focusedTaskId = null;
+    keyboardTaskId = null;
+    collapsedSections.clear();
     hoveredTaskId = null;
     editingTaskId = null;
     editingField = null;
@@ -295,6 +301,7 @@ class WorkspaceController extends ChangeNotifier {
     selectionAnchor = null;
     showCompleted = false;
     layout = 'List';
+    compactRows = false;
     group = 'None';
     sort = 'Manual';
     slice = 'None';
@@ -312,6 +319,7 @@ class WorkspaceController extends ChangeNotifier {
       activeViewId = view?['id'] as String?;
       final settings = view ?? project;
       layout = settings?['layout'] as String? ?? 'List';
+      compactRows = settings?['compactRows'] as bool? ?? false;
       group = settings?['group'] as String? ?? 'None';
       sort = settings?['sort'] as String? ?? 'Manual';
       slice = settings?['slice'] as String? ?? 'None';
@@ -326,6 +334,42 @@ class WorkspaceController extends ChangeNotifier {
     notifyListeners();
   }
 
+  void moveProjectFocus(int direction) {
+    final tasks = visible;
+    final sections = group == 'None' && selected.startsWith('project:')
+        ? displayProjectSections(selected.substring(8))
+        : tasks.map(sectionFor).toSet().toList();
+    final ordered = [
+      for (final section in sections)
+        if (!collapsedSections.contains(section))
+          for (final entry in visibleTaskTree(
+            tasks.where((t) => sectionFor(t) == section).toList(),
+          ))
+            entry.$1,
+    ];
+    if (ordered.isEmpty) return;
+    final index = ordered.indexWhere((task) => task.id == keyboardTaskId);
+    final next = index < 0
+        ? (direction > 0 ? 0 : ordered.length - 1)
+        : (index + direction).clamp(0, ordered.length - 1);
+    keyboardTaskId = ordered[next].id;
+    keyboardDirection = direction;
+    notifyListeners();
+  }
+
+  void toggleSection(String name) {
+    if (!collapsedSections.remove(name)) {
+      collapsedSections.add(name);
+      if (keyboardTask != null && sectionFor(keyboardTask!) == name) {
+        keyboardTaskId = null;
+      }
+    }
+    notifyListeners();
+  }
+
+  Task? get keyboardTask =>
+      tasks.where((t) => t.id == keyboardTaskId).firstOrNull;
+
   void endTaskEdit(String id) {
     if (editingTaskId != id) return;
     editingTaskId = null;
@@ -334,6 +378,14 @@ class WorkspaceController extends ChangeNotifier {
   }
 
   String sectionFor(Task task) {
+    if (group == 'Label') return task.labels.firstOrNull ?? 'No label';
+    if (group == 'Milestone') {
+      return milestones
+                  .where((m) => m['id'] == task.milestoneId)
+                  .firstOrNull?['name']
+              as String? ??
+          'No milestone';
+    }
     if (group == 'Priority') {
       return priority(task.priorityId)?.name ?? 'No Priority';
     }
@@ -764,6 +816,22 @@ class WorkspaceController extends ChangeNotifier {
           .where((p) => 'project:${p['id']}' == selected)
           .firstOrNull;
       if (project != null) await saveProject({...project, setting: value});
+    }
+  }
+
+  Future<void> setCompactRows(bool value) async {
+    compactRows = value;
+    notifyListeners();
+    if (!selected.startsWith('project:')) return;
+    final view = views.where((v) => v['id'] == activeViewId).firstOrNull;
+    if (view != null) {
+      await saveView({...view, 'compactRows': value});
+    } else {
+      final project = projects
+          .where((p) => p['id'] == selected.substring(8))
+          .firstOrNull;
+      if (project != null)
+        await saveProject({...project, 'compactRows': value});
     }
   }
 

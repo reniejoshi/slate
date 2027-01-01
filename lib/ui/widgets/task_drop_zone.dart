@@ -8,17 +8,22 @@ class TaskDropZone extends StatelessWidget {
   final WorkspaceController workspace;
   final String? beforeId;
   final Map<String, dynamic> fields;
+  final Map<String, dynamic> Function(Task)? fieldsForTask;
   const TaskDropZone({
     super.key,
     required this.workspace,
     this.beforeId,
     this.fields = const {},
+    this.fieldsForTask,
   });
 
   @override
   Widget build(BuildContext context) => DragTarget<Task>(
-    onAcceptWithDetails: (details) =>
-        workspace.dropTask(details.data, beforeId: beforeId, fields: fields),
+    onAcceptWithDetails: (details) => workspace.dropTask(
+      details.data,
+      beforeId: beforeId,
+      fields: fieldsForTask?.call(details.data) ?? fields,
+    ),
     builder: (context, candidates, rejected) {
       final active = candidates.any((task) => task?.id != beforeId);
       return AnimatedContainer(

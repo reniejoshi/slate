@@ -212,6 +212,22 @@ class _PlannerShellState extends State<PlannerShell>
 
   bool keyAction(KeyEvent event) {
     if (!mounted) return false;
+    final keys = HardwareKeyboard.instance;
+    final projectNavigation =
+        w.selected.startsWith('project:') &&
+        !_editingText &&
+        !Navigator.of(context).canPop() &&
+        !keys.isControlPressed &&
+        !keys.isMetaPressed &&
+        !keys.isAltPressed &&
+        !keys.isShiftPressed;
+    if (projectNavigation &&
+        (event is KeyDownEvent || event is KeyRepeatEvent) &&
+        (event.logicalKey == LogicalKeyboardKey.keyJ ||
+            event.logicalKey == LogicalKeyboardKey.keyK)) {
+      w.moveProjectFocus(event.logicalKey == LogicalKeyboardKey.keyJ ? 1 : -1);
+      return true;
+    }
     final scrollHandled = _handleScrollKey(event);
     if (scrollHandled != null) return scrollHandled;
     if (event is! KeyDownEvent || !mounted) return false;
@@ -256,6 +272,17 @@ class _PlannerShellState extends State<PlannerShell>
       return true;
     }
     if (editing) return false;
+    if (projectNavigation &&
+        (key == LogicalKeyboardKey.keyX || key == LogicalKeyboardKey.keyE)) {
+      final task = w.keyboardTask ?? w.hoveredTask;
+      if (task == null) return false;
+      if (key == LogicalKeyboardKey.keyX) {
+        w.edit(task, {'done': !task.done});
+      } else {
+        w.beginTaskEdit(task.id);
+      }
+      return true;
+    }
     if (control && !keyboard.isShiftPressed && key == LogicalKeyboardKey.keyZ) {
       undoLastAction();
       return true;
@@ -290,7 +317,7 @@ class _PlannerShellState extends State<PlannerShell>
     if (plainKey &&
         !keyboard.isShiftPressed &&
         key == LogicalKeyboardKey.space) {
-      final task = w.hoveredTask ?? timer.mostRecentTask;
+      final task = w.keyboardTask ?? w.hoveredTask ?? timer.mostRecentTask;
       if (task != null && !task.done) {
         timer.toggle(task);
         return true;

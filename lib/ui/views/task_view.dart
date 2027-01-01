@@ -11,8 +11,8 @@ import '../widgets/daily_timebar.dart';
 import '../widgets/task_drop_zone.dart';
 import '../widgets/task_row.dart';
 import '../widgets/terminal_pane.dart';
-import '../widgets/labeled_icon_button.dart';
 import '../widgets/project_slice_layout.dart';
+import '../widgets/project_task_capture.dart';
 import 'project_layout.dart';
 
 class TaskView extends StatelessWidget {
@@ -127,6 +127,7 @@ class TaskView extends StatelessWidget {
                             Column(
                               crossAxisAlignment: CrossAxisAlignment.stretch,
                               children: [
+                                _ProjectTaskHeading(count: tasks.length),
                                 ProjectLayout(
                                   workspace: workspace,
                                   timer: timer,
@@ -134,16 +135,23 @@ class TaskView extends StatelessWidget {
                                 ),
                                 const SizedBox(height: 16),
                                 if (workspace.quickAdd == null)
-                                  CommandInput(workspace: workspace),
+                                  ProjectTaskCapture(workspace: workspace),
                               ],
                             )
                         else
                           TerminalPane(
-                            title: title.toUpperCase(),
-                            trailing: Text(
-                              '${tasks.length} TASKS',
-                              style: TextStyle(color: c['muted'], fontSize: 10),
-                            ),
+                            title: name.startsWith('project:')
+                                ? 'TASKS  ${tasks.length}'
+                                : title.toUpperCase(),
+                            trailing: name.startsWith('project:')
+                                ? null
+                                : Text(
+                                    '${tasks.length} TASKS',
+                                    style: TextStyle(
+                                      color: c['muted'],
+                                      fontSize: 10,
+                                    ),
+                                  ),
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.stretch,
                               children: [
@@ -185,7 +193,10 @@ class TaskView extends StatelessWidget {
                                 const SizedBox(height: 16),
                                 if (!name.startsWith('milestone:') &&
                                     workspace.quickAdd == null)
-                                  CommandInput(workspace: workspace),
+                                  if (name.startsWith('project:'))
+                                    ProjectTaskCapture(workspace: workspace)
+                                  else
+                                    CommandInput(workspace: workspace),
                               ],
                             ),
                           ),
@@ -251,6 +262,7 @@ class _ProjectSectionPanes extends StatelessWidget {
   Widget build(BuildContext context) => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
+      _ProjectTaskHeading(count: tasks.length),
       for (final section in sections)
         Padding(
           padding: const EdgeInsets.only(bottom: 16),
@@ -266,8 +278,26 @@ class _ProjectSectionPanes extends StatelessWidget {
           ),
         ),
       const SizedBox(height: 16),
-      if (workspace.quickAdd == null) CommandInput(workspace: workspace),
+      if (workspace.quickAdd == null) ProjectTaskCapture(workspace: workspace),
     ],
+  );
+}
+
+class _ProjectTaskHeading extends StatelessWidget {
+  final int count;
+  const _ProjectTaskHeading({required this.count});
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(bottom: 10),
+    child: Text(
+      'TASKS  $count',
+      style: TextStyle(
+        color: context.slate['muted'],
+        fontSize: 12,
+        fontWeight: FontWeight.w600,
+      ),
+    ),
   );
 }
 
@@ -291,7 +321,7 @@ class _TaskSection extends StatefulWidget {
 
 class _TaskSectionState extends State<_TaskSection> {
   final expansion = ExpansibleController();
-  bool paneExpanded = true;
+  bool get paneExpanded => !workspace.collapsedSections.contains(name);
   WorkspaceController get workspace => widget.workspace;
   String get name => widget.name;
   List<Task> get tasks => widget.tasks;
@@ -313,7 +343,26 @@ class _TaskSectionState extends State<_TaskSection> {
         'allDay': true,
       };
     }
+    if (workspace.group == 'Label') {
+      return {};
+    }
+    if (workspace.group == 'Milestone') {
+      return {
+        'milestoneId': workspace.milestones
+            .where((m) => m['name'] == name)
+            .firstOrNull?['id'],
+      };
+    }
     return {'section': name == 'Tasks' ? null : name};
+  }
+
+  Map<String, dynamic> fieldsForTask(Task task) {
+    if (workspace.group != 'Label') return fields;
+    return {
+      'labels': name == 'No label'
+          ? <String>[]
+          : [name, ...task.labels.where((label) => label != name)],
+    };
   }
 
   @override
@@ -325,7 +374,7 @@ class _TaskSectionState extends State<_TaskSection> {
   @override
   Widget build(BuildContext context) => DragTarget<Task>(
     onAcceptWithDetails: (d) {
-      workspace.dropTask(d.data, fields: fields);
+      workspace.dropTask(d.data, fields: fieldsForTask(d.data));
     },
     builder: (context, candidates, rejected) {
       final quick = workspace.quickAdd;
@@ -342,10 +391,12 @@ class _TaskSectionState extends State<_TaskSection> {
             workspace: workspace,
             beforeId: entry.$1.id,
             fields: fields,
+            fieldsForTask: fieldsForTask,
           ),
           Padding(
             padding: EdgeInsets.only(left: 18.0 * entry.$2),
             child: TaskRow(
+              key: ValueKey(entry.$1.id),
               task: entry.$1,
               workspace: workspace,
               timer: timer,
@@ -353,29 +404,63 @@ class _TaskSectionState extends State<_TaskSection> {
             ),
           ),
         ],
-        TaskDropZone(workspace: workspace, fields: fields),
+        TaskDropZone(
+          workspace: workspace,
+          fields: fields,
+          fieldsForTask: fieldsForTask,
+        ),
         if (addingHere && !quick!.atTop) QuickTaskInput(workspace: workspace),
       ];
-      if (workspace.selected.startsWith('project:') &&
-          workspace.group == 'None') {
+      if (workspace.selected.startsWith('project:')) {
         if ((candidates.isNotEmpty || addingHere) && !paneExpanded) {
           WidgetsBinding.instance.addPostFrameCallback((_) {
-            if (mounted) setState(() => paneExpanded = true);
+            if (mounted && !paneExpanded) workspace.toggleSection(name);
           });
         }
-        return TerminalPane(
-          title: name,
-          trailing: LabeledIconButton(
-            label: paneExpanded ? 'Collapse section' : 'Expand section',
-            onPressed: () => setState(() => paneExpanded = !paneExpanded),
-            icon: Icon(paneExpanded ? Icons.expand_less : Icons.expand_more),
+        final colors = context.slate;
+        return TerminalOutline(
+          color: colors['border'],
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              InkWell(
+                onTap: () => workspace.toggleSection(name),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 8,
+                  ),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          name.toUpperCase(),
+                          style: TextStyle(
+                            color: colors['accent'],
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ),
+                      Icon(
+                        paneExpanded ? Icons.expand_less : Icons.expand_more,
+                        size: 18,
+                        color: colors['muted'],
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              if (paneExpanded)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(14, 4, 14, 12),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: children,
+                  ),
+                ),
+            ],
           ),
-          child: paneExpanded
-              ? Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: children,
-                )
-              : const SizedBox.shrink(),
         );
       }
       return ExpansionTile(

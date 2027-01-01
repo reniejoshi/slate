@@ -4,6 +4,7 @@ import '../../state/workspace.dart';
 import '../views/preferences.dart';
 import '../../models/theme.dart';
 import 'project_search.dart';
+import 'project_icons.dart';
 
 class ProjectToolbar extends StatelessWidget {
   final WorkspaceController workspace;
@@ -67,6 +68,7 @@ class ProjectToolbar extends StatelessWidget {
       'sort': workspace.sort,
       'slice': workspace.slice,
       'query': workspace.viewQuery,
+      'compactRows': workspace.compactRows,
     });
     if (workspace.selected == 'project:$project')
       workspace.selectProjectView(id);
@@ -75,12 +77,44 @@ class ProjectToolbar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.slate;
+    final project = workspace.projects.firstWhere(
+      (p) => p['id'] == workspace.selected.substring(8),
+    );
+    final projectColor = Color(
+      0xff000000 |
+          (int.tryParse(
+                (project['color'] as String? ?? '').replaceFirst('#', ''),
+                radix: 16,
+              ) ??
+              0xa3be8c),
+    );
     final views = workspace.views.where(
       (v) => v['projectId'] == workspace.selected.substring(8),
     );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(24, 16, 24, 4),
+          child: Row(
+            children: [
+              Icon(
+                projectIcon(project['icon'] as String?),
+                size: 18,
+                color: projectColor,
+              ),
+              const SizedBox(width: 8),
+              Text(
+                project['name'] as String,
+                style: TextStyle(
+                  color: colors['text'],
+                  fontWeight: FontWeight.w600,
+                  fontSize: 15,
+                ),
+              ),
+            ],
+          ),
+        ),
         SingleChildScrollView(
           scrollDirection: Axis.horizontal,
           child: Row(
@@ -132,11 +166,14 @@ class _ViewTab extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = context.slate;
     return Container(
-      margin: const EdgeInsets.only(top: 8, right: 2),
+      margin: const EdgeInsets.only(right: 4),
       decoration: BoxDecoration(
-        color: selected ? colors['surface'] : null,
-        border: selected ? Border.all(color: colors['border']) : null,
-        borderRadius: const BorderRadius.vertical(top: Radius.circular(5)),
+        border: Border(
+          bottom: BorderSide(
+            color: selected ? colors['accent'] : Colors.transparent,
+            width: 2,
+          ),
+        ),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,

@@ -143,19 +143,8 @@ class _ProjectSearchState extends State<ProjectSearch> {
                   isDense: true,
                   hintText: 'Filter by keyword or field',
                   prefixIcon: const Icon(Icons.search, size: 18),
-                  suffixIconConstraints: const BoxConstraints(
-                    minWidth: 32,
-                    minHeight: 32,
-                  ),
-                  suffixIcon: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text(
-                        '${widget.workspace.visible.length}',
-                        style: TextStyle(color: colors['muted'], fontSize: 11),
-                      ),
-                      if (controller.text.isNotEmpty)
-                        LabeledIconButton(
+                  suffixIcon: controller.text.isNotEmpty
+                      ? LabeledIconButton(
                           label: 'Clear filter',
                           icon: const Icon(Icons.close, size: 16),
                           visualDensity: VisualDensity.compact,
@@ -164,9 +153,8 @@ class _ProjectSearchState extends State<ProjectSearch> {
                             widget.workspace.setViewQuery('');
                             setState(() {});
                           },
-                        ),
-                    ],
-                  ),
+                        )
+                      : null,
                   border: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(5),
                   ),

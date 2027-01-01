@@ -34,8 +34,6 @@ class _MilestonesViewState extends State<MilestonesView> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const Text('Milestones', style: TextStyle(fontSize: 34)),
-          const SizedBox(height: 20),
           Row(
             children: [
               ChoiceChip(

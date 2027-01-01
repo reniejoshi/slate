@@ -48,15 +48,6 @@ class TaskView extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
-            title,
-            style: TextStyle(
-              fontSize: 34,
-              fontWeight: FontWeight.w600,
-              color: c['text'],
-            ),
-          ),
-          const SizedBox(height: 24),
           if (workspace.selectedTasks.isNotEmpty)
             Wrap(
               crossAxisAlignment: WrapCrossAlignment.center,

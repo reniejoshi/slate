@@ -1,16 +1,22 @@
 import 'package:flutter/material.dart';
 
 import '../../state/workspace.dart';
+import '../../models/task.dart';
+import '../widgets/task_row.dart';
 import '../widgets/terminal_pane.dart';
 import '../widgets/date_label.dart';
 import 'preferences.dart';
 
 class MilestonesView extends StatefulWidget {
   final WorkspaceController workspace;
+  final TaskTimer timer;
+  final void Function(Task, String) action;
   final ScrollController? scrollController;
   const MilestonesView({
     super.key,
     required this.workspace,
+    required this.timer,
+    required this.action,
     this.scrollController,
   });
   @override
@@ -70,7 +76,13 @@ class _MilestonesViewState extends State<MilestonesView> {
           for (final m in w.milestones.where(
             (m) => (m['closed'] as bool? ?? false) == closed,
           ))
-            _MilestoneCard(item: m, workspace: w),
+            _MilestoneCard(
+              key: ValueKey(m['id']),
+              item: m,
+              workspace: w,
+              timer: widget.timer,
+              action: widget.action,
+            ),
         ],
       ),
     );
@@ -80,12 +92,20 @@ class _MilestonesViewState extends State<MilestonesView> {
 class _MilestoneCard extends StatelessWidget {
   final Map<String, dynamic> item;
   final WorkspaceController workspace;
-  const _MilestoneCard({required this.item, required this.workspace});
+  final TaskTimer timer;
+  final void Function(Task, String) action;
+  const _MilestoneCard({
+    super.key,
+    required this.item,
+    required this.workspace,
+    required this.timer,
+    required this.action,
+  });
   @override
   Widget build(BuildContext context) {
-    final tasks = workspace.tasks
-        .where((t) => t.milestoneId == item['id'])
-        .toList();
+    final tasks =
+        workspace.tasks.where((t) => t.milestoneId == item['id']).toList()
+          ..sort((a, b) => a.order.compareTo(b.order));
     final done = tasks.where((t) => t.done).length;
     return Padding(
       padding: const EdgeInsets.only(bottom: 12),
@@ -108,26 +128,39 @@ class _MilestoneCard extends StatelessWidget {
             const SizedBox(height: 8),
             Text('$done / ${tasks.length} complete'),
             const SizedBox(height: 12),
-            Wrap(
-              spacing: 8,
+            TerminalButton(
+              item['closed'] == true ? 'Reopen' : 'Close',
+              onPressed: () async {
+                item['closed'] = item['closed'] != true;
+                await workspace.repository.save(
+                  'milestone',
+                  item['id'] as String,
+                  item,
+                );
+                workspace.refresh();
+              },
+            ),
+            ExpansionTile(
+              key: PageStorageKey('milestone-tasks-${item['id']}'),
+              tilePadding: EdgeInsets.zero,
+              childrenPadding: EdgeInsets.zero,
+              title: Text('Tasks (${tasks.length})'),
               children: [
-                TerminalButton(
-                  'Open tasks',
-                  onPressed: () =>
-                      workspace.navigate('milestone:${item['id']}'),
-                ),
-                TerminalButton(
-                  item['closed'] == true ? 'Reopen' : 'Close',
-                  onPressed: () async {
-                    item['closed'] = item['closed'] != true;
-                    await workspace.repository.save(
-                      'milestone',
-                      item['id'] as String,
-                      item,
-                    );
-                    workspace.refresh();
-                  },
-                ),
+                if (tasks.isEmpty)
+                  const Align(
+                    alignment: Alignment.centerLeft,
+                    child: Text('No tasks assigned.'),
+                  ),
+                for (final entry in workspace.visibleTaskTree(tasks))
+                  Padding(
+                    padding: EdgeInsets.only(left: entry.$2 * 18.0),
+                    child: TaskRow(
+                      task: entry.$1,
+                      workspace: workspace,
+                      timer: timer,
+                      action: action,
+                    ),
+                  ),
               ],
             ),
           ],

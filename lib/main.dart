@@ -252,6 +252,8 @@ class _PlannerShellState extends State<PlannerShell> {
                             : w.selected == 'Milestones'
                             ? MilestonesView(
                                 workspace: w,
+                                timer: timer,
+                                action: taskAction,
                                 scrollController: scroll,
                               )
                             : Column(

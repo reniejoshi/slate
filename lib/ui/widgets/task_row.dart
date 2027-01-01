@@ -1,5 +1,6 @@
 import 'task_hover_keys.dart';
 import 'markdown_title.dart';
+import 'date_label.dart';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -156,16 +157,19 @@ class TaskRow extends StatelessWidget {
                                   () => action(task, 'L'),
                                 ),
                               if (task.scheduled != null)
-                                _Badge(
-                                  dateText(task.scheduled!),
-                                  c['muted'],
-                                  () => action(task, 'D'),
+                                DateLabel(
+                                  date: task.scheduled!,
+                                  completed: task.done,
+                                  style: const TextStyle(fontSize: 11),
+                                  onTap: () => action(task, 'D'),
                                 ),
                               if (task.deadline != null)
-                                _Badge(
-                                  'Due ${dateText(task.deadline!)}',
-                                  c['muted'],
-                                  () => action(task, 'deadline'),
+                                DateLabel(
+                                  date: task.deadline!,
+                                  prefix: 'Due ',
+                                  completed: task.done,
+                                  style: const TextStyle(fontSize: 11),
+                                  onTap: () => action(task, 'deadline'),
                                 ),
                               _Badge(
                                 '◷ ${task.minutes}m',

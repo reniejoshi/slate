@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../state/workspace.dart';
 import '../widgets/terminal_pane.dart';
+import '../widgets/date_label.dart';
 import 'preferences.dart';
 
 class MilestonesView extends StatefulWidget {
@@ -93,7 +94,13 @@ class _MilestoneCard extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text('Deadline  ${(item['deadline'] as String).split('T').first}'),
+            if (DateTime.tryParse(item['deadline'] as String? ?? '')
+                case final deadline?)
+              DateLabel(
+                date: deadline,
+                prefix: 'Deadline  ',
+                completed: item['closed'] == true,
+              ),
             const SizedBox(height: 12),
             LinearProgressIndicator(
               value: tasks.isEmpty ? 0 : done / tasks.length,

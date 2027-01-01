@@ -8,11 +8,15 @@ const defaultColors = <String, int>{
   'muted': 0xff7d8491,
   'border': 0xff2d333f,
   'accent': 0xffa3be8c,
+  'today': 0xffebcb8b,
+  'overdue': 0xffbf616a,
 };
 
 const palettes = <String, Map<String, int>>{
   'Chalk Terminal': defaultColors,
   'Amber Phosphor': {
+    'today': 0xffebcb8b,
+    'overdue': 0xffbf616a,
     'canvas': 0xff17120c,
     'surface': 0xff21190e,
     'highlight': 0xff352719,
@@ -22,6 +26,8 @@ const palettes = <String, Map<String, int>>{
     'accent': 0xffffb84d,
   },
   'Nord Slate': {
+    'today': 0xffebcb8b,
+    'overdue': 0xffbf616a,
     'canvas': 0xff242933,
     'surface': 0xff2e3440,
     'highlight': 0xff3b4252,
@@ -31,6 +37,8 @@ const palettes = <String, Map<String, int>>{
     'accent': 0xff88c0d0,
   },
   'Monochrome Chalk': {
+    'today': 0xffebcb8b,
+    'overdue': 0xffbf616a,
     'canvas': 0xff151515,
     'surface': 0xff202020,
     'highlight': 0xff303030,

@@ -531,6 +531,7 @@ class _StatusBar extends StatelessWidget {
     final remainder = (absolute % 60).toString().padLeft(2, '0');
     return '${seconds < 0 ? '-' : ''}$minutes:$remainder';
   }
+
   @override
   Widget build(BuildContext context) {
     final c = context.slate;

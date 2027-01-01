@@ -4,15 +4,19 @@ import '../../models/task.dart';
 import '../../models/theme.dart';
 import '../../state/workspace.dart';
 import 'markdown_title.dart';
+import 'date_label.dart';
 
 Offset _calendarDragAnchor(
   Draggable<Object> draggable,
   BuildContext context,
   Offset position,
 ) {
-  final height = context.findAncestorWidgetOfExactType<CalendarTaskBody>()?.height;
+  final height = context
+      .findAncestorWidgetOfExactType<CalendarTaskBody>()
+      ?.height;
   final inset = height != null && height < 40 ? 5.0 : 8.0;
-  return childDragAnchorStrategy(draggable, context, position) + Offset(0, inset);
+  return childDragAnchorStrategy(draggable, context, position) +
+      Offset(0, inset);
 }
 
 class CalendarTaskBody extends StatelessWidget {
@@ -144,16 +148,23 @@ class _CalendarFields extends StatelessWidget {
               color: Color(priority.color),
               onTap: () => action(task, 'P'),
             ),
-          _Field(
-            label: dateText(task.scheduled!),
-            color: colors['muted'],
-            onTap: () => action(task, 'D'),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 5),
+            child: DateLabel(
+              date: task.scheduled!,
+              style: const TextStyle(fontSize: 10),
+              onTap: () => action(task, 'D'),
+            ),
           ),
           if (task.deadline != null)
-            _Field(
-              label: 'Due ${dateText(task.deadline!)}',
-              color: colors['muted'],
-              onTap: () => action(task, 'deadline'),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 5),
+              child: DateLabel(
+                date: task.deadline!,
+                prefix: 'Due ',
+                style: const TextStyle(fontSize: 10),
+                onTap: () => action(task, 'deadline'),
+              ),
             ),
           for (final label in task.labels)
             _Field(

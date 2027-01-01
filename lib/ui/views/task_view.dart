@@ -4,6 +4,7 @@ import '../../models/task.dart';
 import '../../models/theme.dart';
 import '../../state/workspace.dart';
 import '../widgets/command_input.dart';
+import '../widgets/date_label.dart';
 import '../widgets/quick_task_input.dart';
 import '../widgets/calendar_blocks.dart';
 import '../widgets/daily_timebar.dart';
@@ -274,16 +275,21 @@ class _TaskSectionState extends State<_TaskSection> {
         initiallyExpanded: true,
         tilePadding: EdgeInsets.zero,
         childrenPadding: EdgeInsets.zero,
-        title: Text(
-          name.toUpperCase(),
-          style: TextStyle(
-            fontSize: 11,
-            color: context.slate['muted'],
-            backgroundColor: candidates.isEmpty
-                ? null
-                : context.slate['highlight'],
-          ),
-        ),
+        title: workspace.group == 'Date' && DateTime.tryParse(name) != null
+            ? DateLabel(
+                date: DateTime.parse(name),
+                style: const TextStyle(fontSize: 11),
+              )
+            : Text(
+                name.toUpperCase(),
+                style: TextStyle(
+                  fontSize: 11,
+                  color: context.slate['muted'],
+                  backgroundColor: candidates.isEmpty
+                      ? null
+                      : context.slate['highlight'],
+                ),
+              ),
         children: [
           if (addingHere && quick!.atTop) QuickTaskInput(workspace: workspace),
           for (final entry in workspace.visibleTaskTree(tasks)) ...[

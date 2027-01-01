@@ -7,6 +7,7 @@ import '../widgets/task_row.dart';
 import '../widgets/terminal_pane.dart';
 import '../widgets/task_drop_zone.dart';
 import '../widgets/markdown_title.dart';
+import '../widgets/date_label.dart';
 import '../widgets/quick_task_input.dart';
 import '../../models/theme.dart';
 
@@ -111,9 +112,9 @@ class ProjectLayout extends StatelessWidget {
                         onTap: () => action(t, 'P'),
                       ),
                       DataCell(
-                        Text(
-                          t.scheduled == null ? '—' : dateText(t.scheduled!),
-                        ),
+                        t.scheduled == null
+                            ? const SizedBox.shrink()
+                            : DateLabel(date: t.scheduled!, completed: t.done),
                         onTap: () => action(t, 'D'),
                       ),
                       DataCell(

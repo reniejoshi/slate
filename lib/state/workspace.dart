@@ -73,7 +73,10 @@ class WorkspaceController extends ChangeNotifier {
     final settings = await repository.read('settings');
     if (settings.isNotEmpty) {
       final s = settings.first;
-      colors = Map<String, int>.from(s['colors'] as Map? ?? defaultColors);
+      colors = {
+        ...defaultColors,
+        ...Map<String, int>.from(s['colors'] as Map? ?? {}),
+      };
       labels.addAll(List<String>.from(s['labels'] as List? ?? []));
       token = s['token'] as String? ?? '';
     }
@@ -640,9 +643,12 @@ class TaskTimer extends ChangeNotifier {
   Task? task;
   String? _lastTaskId;
   Task? get mostRecentTask {
-    final latest = workspace.tasks.where((t) => t.id == _lastTaskId).firstOrNull;
+    final latest = workspace.tasks
+        .where((t) => t.id == _lastTaskId)
+        .firstOrNull;
     return latest == null || latest.done ? null : latest;
   }
+
   int _accumulated = 0;
   bool get playing => started != null;
   bool isPlaying(Task t) => task?.id == t.id && playing;

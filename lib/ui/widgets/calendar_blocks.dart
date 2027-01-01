@@ -3,7 +3,7 @@ import 'package:flutter/material.dart';
 import '../../models/task.dart';
 import '../../models/theme.dart';
 import '../../state/workspace.dart';
-import 'markdown_title.dart';
+import 'calendar_task_body.dart';
 import 'terminal_pane.dart';
 
 const _hourHeight = 80.0;
@@ -94,7 +94,7 @@ class _CalendarBlocksState extends State<CalendarBlocks> {
   }
 }
 
-class _DayTimeline extends StatelessWidget {
+class _DayTimeline extends StatefulWidget {
   final DateTime day;
   final List<Task> tasks;
   final WorkspaceController workspace;
@@ -107,106 +107,158 @@ class _DayTimeline extends StatelessWidget {
   });
 
   @override
+  State<_DayTimeline> createState() => _DayTimelineState();
+}
+
+class _DayTimelineState extends State<_DayTimeline> {
+  final timelineKey = GlobalKey();
+  final preview = ValueNotifier<({int minute, int duration})?>(null);
+
+  ({int minute, int duration})? dropPosition(DragTargetDetails<Task> details) {
+    final box = timelineKey.currentContext?.findRenderObject();
+    if (box is! RenderBox || !box.hasSize) return null;
+    final local = box.globalToLocal(details.offset);
+    final duration = (details.data.blockMinutes ?? details.data.minutes).clamp(
+      1,
+      1440,
+    );
+    final lastStart = ((1440 - duration) ~/ 15) * 15;
+    final minute = ((local.dy / _minuteHeight / 15).round() * 15).clamp(
+      0,
+      lastStart,
+    );
+    return (minute: minute, duration: duration);
+  }
+
+  void move(DragTargetDetails<Task> details) {
+    final position = dropPosition(details);
+    if (position != preview.value) preview.value = position;
+  }
+
+  Future<void> accept(DragTargetDetails<Task> details) async {
+    final position = dropPosition(details);
+    preview.value = null;
+    if (position == null) return;
+    final day = widget.day;
+    await widget.workspace.edit(details.data, {
+      'scheduled': DateTime(
+        day.year,
+        day.month,
+        day.day,
+        0,
+        position.minute,
+      ).toIso8601String(),
+      'allDay': false,
+    });
+  }
+
+  @override
+  void dispose() {
+    preview.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, constraints) {
       final width = (constraints.maxWidth - _gutter).clamp(
         0.0,
         double.infinity,
       );
-      return SizedBox(
-        height: _hourHeight * 24,
-        child: Stack(
-          children: [
-            Column(
-              children: [
-                for (var slot = 0; slot < 96; slot++)
-                  _TimeSlot(day: day, minute: slot * 15, workspace: workspace),
-              ],
-            ),
-            for (final block in _placeBlocks(tasks))
-              Positioned(
-                left: _gutter + width * block.lane / block.lanes,
-                width: width / block.lanes,
-                top: (block.start * _minuteHeight).clamp(
-                  0.0,
-                  _hourHeight * 24 - 16,
+      return DragTarget<Task>(
+        onMove: move,
+        onLeave: (_) => preview.value = null,
+        onAcceptWithDetails: accept,
+        builder: (context, candidates, rejected) => SizedBox(
+          key: timelineKey,
+          height: _hourHeight * 24,
+          child: Stack(
+            children: [
+              const _TimeGrid(),
+              for (final block in _placeBlocks(widget.tasks))
+                _CalendarBlock(
+                  key: ValueKey(block.task.id),
+                  block: block,
+                  left: _gutter + width * block.lane / block.lanes,
+                  width: width / block.lanes,
+                  workspace: widget.workspace,
+                  action: widget.action,
                 ),
-                height: ((block.end - block.start) * _minuteHeight).clamp(
-                  16.0,
-                  _hourHeight * 24,
-                ),
-                child: MouseRegion(
-                  onEnter: (_) => workspace.hoveredTaskId = block.task.id,
-                  onExit: (_) {
-                    if (workspace.hoveredTaskId == block.task.id) {
-                      workspace.hoveredTaskId = null;
-                    }
-                  },
-                  child: _CalendarBlock(
-                    key: ValueKey(block.task.id),
-                    task: block.task,
-                    workspace: workspace,
-                    action: action,
-                  ),
-                ),
+              ValueListenableBuilder<({int minute, int duration})?>(
+                valueListenable: preview,
+                builder: (context, position, _) {
+                  if (position == null) return const SizedBox.shrink();
+                  return Positioned(
+                    left: _gutter,
+                    right: 0,
+                    top: position.minute * _minuteHeight,
+                    height: (position.duration * _minuteHeight).clamp(
+                      1.0,
+                      (_hourHeight * 24) - position.minute * _minuteHeight,
+                    ),
+                    child: IgnorePointer(
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(
+                          color: context.slate['accent'].withValues(
+                            alpha: 0.18,
+                          ),
+                          border: Border.all(color: context.slate['accent']),
+                        ),
+                      ),
+                    ),
+                  );
+                },
               ),
-          ],
+            ],
+          ),
         ),
       );
     },
   );
 }
 
+class _TimeGrid extends StatelessWidget {
+  const _TimeGrid();
+
+  @override
+  Widget build(BuildContext context) => Column(
+    children: [
+      for (var slot = 0; slot < 96; slot++) _TimeSlot(minute: slot * 15),
+    ],
+  );
+}
+
 class _TimeSlot extends StatelessWidget {
-  final DateTime day;
   final int minute;
-  final WorkspaceController workspace;
-  const _TimeSlot({
-    required this.day,
-    required this.minute,
-    required this.workspace,
-  });
+  const _TimeSlot({required this.minute});
 
   @override
   Widget build(BuildContext context) {
     final colors = context.slate;
     final hourStart = minute % 60 == 0;
-    return DragTarget<Task>(
-      onAcceptWithDetails: (details) => workspace.edit(details.data, {
-        'scheduled': DateTime(
-          day.year,
-          day.month,
-          day.day,
-          0,
-          minute,
-        ).toIso8601String(),
-        'allDay': false,
-      }),
-      builder: (context, candidates, rejected) => Container(
-        height: _hourHeight / 4,
-        decoration: BoxDecoration(
-          color: candidates.isEmpty ? null : colors['highlight'],
-          border: Border(
-            top: BorderSide(
-              color: hourStart
-                  ? colors['border']
-                  : colors['border'].withValues(alpha: 0.35),
-            ),
+    return Container(
+      height: _hourHeight / 4,
+      decoration: BoxDecoration(
+        border: Border(
+          top: BorderSide(
+            color: hourStart
+                ? colors['border']
+                : colors['border'].withValues(alpha: 0.35),
           ),
         ),
-        child: Row(
-          children: [
-            SizedBox(
-              width: _gutter,
-              child: hourStart
-                  ? Text(
-                      "${(minute ~/ 60).toString().padLeft(2, '0')}:00",
-                      style: TextStyle(color: colors['muted'], fontSize: 11),
-                    )
-                  : null,
-            ),
-          ],
-        ),
+      ),
+      child: Row(
+        children: [
+          SizedBox(
+            width: _gutter,
+            child: hourStart
+                ? Text(
+                    "${(minute ~/ 60).toString().padLeft(2, '0')}:00",
+                    style: TextStyle(color: colors['muted'], fontSize: 11),
+                  )
+                : null,
+          ),
+        ],
       ),
     );
   }
@@ -259,12 +311,16 @@ List<_PlacedBlock> _placeBlocks(List<Task> tasks) {
 }
 
 class _CalendarBlock extends StatefulWidget {
-  final Task task;
+  final _PlacedBlock block;
+  final double left, width;
   final WorkspaceController workspace;
   final void Function(Task, String) action;
+
   const _CalendarBlock({
     super.key,
-    required this.task,
+    required this.block,
+    required this.left,
+    required this.width,
     required this.workspace,
     required this.action,
   });
@@ -274,107 +330,167 @@ class _CalendarBlock extends StatefulWidget {
 }
 
 class _CalendarBlockState extends State<_CalendarBlock> {
-  double? dragMinutes;
+  double? dragStart, dragEnd;
+  ({int start, int end})? pending;
 
-  void resize(DragUpdateDetails details) => setState(() {
-    final task = widget.task;
-    final start = task.scheduled!.hour * 60 + task.scheduled!.minute;
-    dragMinutes =
-        ((dragMinutes ?? (task.blockMinutes ?? task.minutes).toDouble()) +
-                details.delta.dy / _minuteHeight)
-            .clamp(
-              (1440 - start).clamp(1, 15).toDouble(),
-              (1440 - start).toDouble(),
-            );
-  });
+  Task get task => widget.block.task;
+  int get duration => widget.block.end - widget.block.start;
 
-  Future<void> finishResize() async {
-    final minutes = dragMinutes;
-    if (minutes == null) return;
-    final task = widget.task;
-    final remaining = 1440 - task.scheduled!.hour * 60 - task.scheduled!.minute;
-    final snapped = ((minutes / 15).round() * 15).clamp(1, remaining);
-    setState(() => dragMinutes = null);
-    await widget.workspace.edit(task, {'blockMinutes': snapped});
+  @override
+  void didUpdateWidget(covariant _CalendarBlock oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (pending != null &&
+        widget.block.start == pending!.start &&
+        widget.block.end == pending!.end) {
+      pending = null;
+      dragStart = null;
+      dragEnd = null;
+    }
   }
+
+  void resize(DragUpdateDetails details, {required bool fromTop}) {
+    if (pending != null) return;
+    final delta = details.delta.dy / _minuteHeight;
+    final minimum = duration.clamp(1, 15).toDouble();
+    setState(() {
+      dragStart ??= widget.block.start.toDouble();
+      dragEnd ??= widget.block.end.toDouble();
+      if (fromTop) {
+        dragStart = (dragStart! + delta).clamp(0.0, dragEnd! - minimum);
+      } else {
+        dragEnd = (dragEnd! + delta).clamp(dragStart! + minimum, 1440.0);
+      }
+    });
+  }
+
+  Future<void> finishResize({required bool fromTop}) async {
+    if (dragStart == null || dragEnd == null || pending != null) return;
+    final minimum = duration.clamp(1, 15);
+    final start = fromTop
+        ? ((dragStart! / 15).round() * 15).clamp(0, widget.block.end - minimum)
+        : widget.block.start;
+    final end = fromTop
+        ? widget.block.end
+        : ((dragEnd! / 15).round() * 15).clamp(start + minimum, 1440);
+    if (start == widget.block.start && end == widget.block.end) {
+      cancelResize();
+      return;
+    }
+    setState(() {
+      pending = (start: start, end: end);
+      dragStart = start.toDouble();
+      dragEnd = end.toDouble();
+    });
+    final scheduled = task.scheduled!;
+    try {
+      await widget.workspace.edit(task, {
+        if (start != widget.block.start)
+          'scheduled': scheduled
+              .copyWith(
+                hour: start ~/ 60,
+                minute: start % 60,
+                second: 0,
+                millisecond: 0,
+                microsecond: 0,
+              )
+              .toIso8601String(),
+        'blockMinutes': end - start,
+      });
+    } catch (error, stack) {
+      if (mounted) {
+        setState(() {
+          pending = null;
+          dragStart = null;
+          dragEnd = null;
+        });
+      }
+      FlutterError.reportError(
+        FlutterErrorDetails(exception: error, stack: stack),
+      );
+    }
+  }
+
+  void cancelResize() {
+    if (pending != null) return;
+    setState(() {
+      dragStart = null;
+      dragEnd = null;
+    });
+  }
+
+  Widget resizeEdge({required bool fromTop, required double extent}) =>
+      MouseRegion(
+        cursor: SystemMouseCursors.resizeUpDown,
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onVerticalDragUpdate: (details) => resize(details, fromTop: fromTop),
+          onVerticalDragEnd: (_) => finishResize(fromTop: fromTop),
+          onVerticalDragCancel: cancelResize,
+          child: SizedBox(height: extent, width: double.infinity),
+        ),
+      );
 
   @override
   Widget build(BuildContext context) {
     final colors = context.slate;
-    final priority = widget.workspace.priority(widget.task.priorityId);
+    final priority = widget.workspace.priority(task.priorityId);
     final accent = priority == null ? colors['accent'] : Color(priority.color);
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 2),
-      child: LayoutBuilder(
-        builder: (context, bounds) {
-          final start = widget.task.scheduled!;
-          final maxHeight =
-              (1440 - start.hour * 60 - start.minute) * _minuteHeight;
-          final height = dragMinutes == null
-              ? bounds.maxHeight
-              : (dragMinutes! * _minuteHeight).clamp(1.0, maxHeight);
-          return OverflowBox(
-            alignment: Alignment.topCenter,
-            minHeight: height,
-            maxHeight: height,
-            child: Container(
-              decoration: BoxDecoration(
-                color: colors['highlight'],
-                border: Border.all(color: accent),
-              ),
-              child: Column(
-                children: [
-                  Expanded(
-                    child: Draggable<Task>(
-                      data: widget.task,
-                      feedback: Material(
-                        color: colors['surface'],
-                        child: Padding(
-                          padding: const EdgeInsets.all(8),
-                          child: Text(widget.task.title),
-                        ),
-                      ),
-                      child: GestureDetector(
-                        onDoubleTap: () => widget.action(widget.task, 'edit'),
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: 6),
-                          child: Align(
-                            alignment: Alignment.centerLeft,
-                            child: ClipRect(
-                              child: MarkdownTitle(
-                                widget.task.title,
-                                style: TextStyle(
-                                  color: colors['text'],
-                                  fontSize: 12,
-                                ),
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                  MouseRegion(
-                    cursor: SystemMouseCursors.resizeUpDown,
-                    child: GestureDetector(
-                      behavior: HitTestBehavior.opaque,
-                      onVerticalDragUpdate: resize,
-                      onVerticalDragEnd: (_) => finishResize(),
-                      onVerticalDragCancel: () =>
-                          setState(() => dragMinutes = null),
-                      child: SizedBox(
-                        height: 7,
-                        child: Center(
-                          child: Container(width: 24, height: 2, color: accent),
-                        ),
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          );
+    final start = dragStart ?? widget.block.start.toDouble();
+    final end = dragEnd ?? widget.block.end.toDouble();
+    final top = (start * _minuteHeight).clamp(0.0, _hourHeight * 24 - 16);
+    final height = ((end - start) * _minuteHeight).clamp(
+      16.0,
+      _hourHeight * 24 - top,
+    );
+    final edgeExtent = height < 40 ? 4.0 : 7.0;
+    return Positioned(
+      left: widget.left,
+      width: widget.width,
+      top: top,
+      height: height,
+      child: MouseRegion(
+        onEnter: (_) => widget.workspace.hoveredTaskId = task.id,
+        onExit: (_) {
+          if (widget.workspace.hoveredTaskId == task.id) {
+            widget.workspace.hoveredTaskId = null;
+          }
         },
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 2),
+          child: Container(
+            decoration: BoxDecoration(
+              color: colors['highlight'],
+              border: Border.all(color: accent),
+            ),
+            child: Stack(
+              children: [
+                Positioned.fill(
+                  child: Padding(
+                    padding: EdgeInsets.symmetric(vertical: edgeExtent),
+                    child: CalendarTaskBody(
+                      task: task,
+                      workspace: widget.workspace,
+                      height: height,
+                      action: widget.action,
+                    ),
+                  ),
+                ),
+                Positioned(
+                  top: 0,
+                  left: 0,
+                  right: 0,
+                  child: resizeEdge(fromTop: true, extent: edgeExtent),
+                ),
+                Positioned(
+                  bottom: 0,
+                  left: 0,
+                  right: 0,
+                  child: resizeEdge(fromTop: false, extent: edgeExtent),
+                ),
+              ],
+            ),
+          ),
+        ),
       ),
     );
   }

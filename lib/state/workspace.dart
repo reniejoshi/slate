@@ -6,6 +6,7 @@ import 'package:uuid/uuid.dart';
 
 import '../data/repository.dart';
 import '../models/task.dart';
+import '../models/task_activity.dart';
 import '../models/theme.dart';
 import '../models/project_query.dart';
 
@@ -13,6 +14,7 @@ class WorkspaceController extends ChangeNotifier {
   final PlannerRepository repository;
   WorkspaceController(this.repository);
   final tasks = <Task>[];
+  final activity = <TaskActivity>[];
   final priorities = <Priority>[];
   final projects = <Map<String, dynamic>>[];
   final milestones = <Map<String, dynamic>>[];
@@ -68,7 +70,9 @@ class WorkspaceController extends ChangeNotifier {
 
   Future<T> _perform<T>(Future<T> Function() action) async {
     try {
-      return await repository.recordChanges(action);
+      final result = await repository.recordChanges(action);
+      await _loadActivity();
+      return result;
     } finally {
       notifyListeners();
     }
@@ -143,6 +147,7 @@ class WorkspaceController extends ChangeNotifier {
   }
 
   Future<void> load({bool seedDefaults = true}) async {
+    await _loadActivity();
     tasks.addAll((await repository.read('task')).map(Task.fromJson));
     priorities.addAll(
       (await repository.read('priority')).map(Priority.fromJson),
@@ -180,6 +185,15 @@ class WorkspaceController extends ChangeNotifier {
     notifyListeners();
   }
 
+  Future<void> _loadActivity() async {
+    final entries =
+        (await repository.read('activity')).map(TaskActivity.fromJson).toList()
+          ..sort((a, b) => b.timestamp.compareTo(a.timestamp));
+    activity
+      ..clear()
+      ..addAll(entries);
+  }
+
   Priority? priority(String? id) {
     for (final p in priorities) {
       if (p.id == id) return p;
@@ -210,7 +224,7 @@ class WorkspaceController extends ChangeNotifier {
 
   void cycleView({bool backward = false}) {
     final pages = <({String page, String? view})>[
-      for (final page in ['Inbox', 'Today', 'Calendar', 'Milestones'])
+      for (final page in ['Inbox', 'Today', 'Calendar', 'Milestones', 'Log'])
         (page: page, view: null),
       for (final project in projects) ...[
         (page: 'project:${project['id']}', view: null),

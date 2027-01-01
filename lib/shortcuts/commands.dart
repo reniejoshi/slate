@@ -10,6 +10,7 @@ List<PlannerCommand> navigationCommands(void Function(String) navigate) => [
     'Today',
     'Calendar',
     'Milestones',
+    'Log',
     'Preferences',
   ])
     PlannerCommand('Go to $name', () => navigate(name)),

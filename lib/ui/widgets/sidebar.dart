@@ -79,6 +79,7 @@ class WorkspaceSidebar extends StatelessWidget {
                   ('Today', '◷'),
                   ('Calendar', '▦'),
                   ('Milestones', '◇'),
+                  ('Log', '≡'),
                 ])
                   _NavItem(
                     workspace: workspace,

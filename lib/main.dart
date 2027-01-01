@@ -20,6 +20,7 @@ import 'ui/widgets/sidebar.dart';
 import 'ui/views/task_view.dart';
 import 'ui/views/preferences.dart';
 import 'ui/views/milestones.dart';
+import 'ui/views/log.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -359,6 +360,8 @@ class _PlannerShellState extends State<PlannerShell>
                                 action: taskAction,
                                 scrollController: scroll,
                               )
+                            : w.selected == 'Log'
+                            ? LogView(workspace: w, scrollController: scroll)
                             : Column(
                                 children: [
                                   if (w.selected.startsWith('project:'))

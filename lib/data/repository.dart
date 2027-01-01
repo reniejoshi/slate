@@ -1,7 +1,10 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:uuid/uuid.dart';
+
 import '../data/database.dart';
+import '../models/task_activity.dart';
 
 class PlannerRepository {
   final PlannerDatabase database;
@@ -63,6 +66,7 @@ class PlannerRepository {
       }
       for (final entry in changes.entries) {
         final previous = entry.value.before;
+        await _recordActivity(entry.key, entry.value.after, previous);
         if (previous == null) {
           await (database.delete(
             database.records,
@@ -95,24 +99,81 @@ class PlannerRepository {
 
   Future<void> save(String kind, String id, Map<String, dynamic> value) async {
     final recording = Zone.current[_recordingKey] != null;
-    final before = recording ? await _readRecord(id) : null;
     final payload = jsonEncode(value);
-    await database
-        .into(database.records)
-        .insertOnConflictUpdate(
-          RecordsCompanion.insert(id: id, kind: kind, payload: payload),
-        )
-        .then((_) {});
-    if (recording) _record(id, before, (kind: kind, payload: payload));
+    await database.transaction(() async {
+      final before = recording || kind == 'task' ? await _readRecord(id) : null;
+      await database
+          .into(database.records)
+          .insertOnConflictUpdate(
+            RecordsCompanion.insert(id: id, kind: kind, payload: payload),
+          );
+      final after = (kind: kind, payload: payload);
+      if (kind == 'task') await _recordActivity(id, before, after);
+      if (recording) _record(id, before, after);
+    });
   }
 
   Future<void> remove(String id) async {
     final recording = Zone.current[_recordingKey] != null;
-    final before = recording ? await _readRecord(id) : null;
-    await (database.delete(
-      database.records,
-    )..where((r) => r.id.equals(id))).go();
-    if (recording) _record(id, before, null);
+    await database.transaction(() async {
+      final before = await _readRecord(id);
+      await (database.delete(
+        database.records,
+      )..where((r) => r.id.equals(id))).go();
+      await _recordActivity(id, before, null);
+      if (recording) _record(id, before, null);
+    });
+  }
+
+  Future<void> _recordActivity(
+    String id,
+    _Record? before,
+    _Record? after,
+  ) async {
+    if ((before?.kind != 'task' && after?.kind != 'task') || before == after)
+      return;
+    final old = before?.kind == 'task'
+        ? jsonDecode(before!.payload) as Map<String, dynamic>
+        : null;
+    final current = after?.kind == 'task'
+        ? jsonDecode(after!.payload) as Map<String, dynamic>
+        : null;
+    if (old != null && current != null) {
+      final oldFields = Map<String, dynamic>.of(old)
+        ..remove('updated')
+        ..remove('order');
+      final newFields = Map<String, dynamic>.of(current)
+        ..remove('updated')
+        ..remove('order');
+      if (jsonEncode(oldFields) == jsonEncode(newFields)) return;
+    }
+    final type = current == null
+        ? TaskActivityType.deleted
+        : old == null
+        ? TaskActivityType.added
+        : old['done'] != true && current['done'] == true
+        ? TaskActivityType.completed
+        : old['done'] == true && current['done'] != true
+        ? TaskActivityType.reopened
+        : TaskActivityType.edited;
+    final task = current ?? old!;
+    final activity = TaskActivity(
+      id: const Uuid().v4(),
+      taskId: id,
+      title: task['title'] as String,
+      projectId: task['projectId'] as String?,
+      timestamp: DateTime.now(),
+      type: type,
+    );
+    await database
+        .into(database.records)
+        .insert(
+          RecordsCompanion.insert(
+            id: activity.id,
+            kind: 'activity',
+            payload: jsonEncode(activity.toJson()),
+          ),
+        );
   }
 }
 

@@ -1,3 +1,5 @@
+import '../widgets/labeled_icon_button.dart';
+
 import 'package:flutter/material.dart';
 
 import '../../models/theme.dart';
@@ -158,8 +160,8 @@ class PreferencesView extends StatelessWidget {
                       trailing: Wrap(
                         children: [
                           Builder(
-                            builder: (buttonContext) => IconButton(
-                              tooltip: 'Color',
+                            builder: (buttonContext) => LabeledIconButton(
+                              label: 'Color',
                               icon: Icon(Icons.circle, color: Color(p.color)),
                               onPressed: () async {
                                 final color = await askColor(
@@ -174,8 +176,8 @@ class PreferencesView extends StatelessWidget {
                               },
                             ),
                           ),
-                          IconButton(
-                            tooltip: 'Rename',
+                          LabeledIconButton(
+                            label: 'Rename',
                             icon: const Icon(Icons.edit),
                             onPressed: () async {
                               final name = await askText(
@@ -190,8 +192,8 @@ class PreferencesView extends StatelessWidget {
                               }
                             },
                           ),
-                          IconButton(
-                            tooltip: 'Delete',
+                          LabeledIconButton(
+                            label: 'Delete',
                             icon: const Icon(Icons.delete_outline),
                             onPressed: () => _delete(context, p),
                           ),

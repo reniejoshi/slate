@@ -8,7 +8,8 @@ class Task {
       parentId;
   final List<String> labels;
   final DateTime? scheduled, deadline;
-  final int minutes, actualSeconds;
+  final int? minutes;
+  final int actualSeconds;
   final int? blockMinutes;
   final bool? _allDay;
   bool get allDay => _allDay ?? false;
@@ -29,7 +30,7 @@ class Task {
     this.labels = const [],
     this.scheduled,
     this.deadline,
-    this.minutes = 30,
+    this.minutes,
     this.blockMinutes,
     bool allDay = false,
     this.actualSeconds = 0,
@@ -71,7 +72,7 @@ class Task {
     labels: List<String>.from(j['labels'] as List? ?? []),
     scheduled: DateTime.tryParse(j['scheduled'] as String? ?? ''),
     deadline: DateTime.tryParse(j['deadline'] as String? ?? ''),
-    minutes: j['minutes'] as int? ?? 30,
+    minutes: j['minutes'] as int?,
     blockMinutes: j['blockMinutes'] as int?,
     allDay: j['allDay'] as bool? ?? false,
     actualSeconds: j['actualSeconds'] as int? ?? 0,

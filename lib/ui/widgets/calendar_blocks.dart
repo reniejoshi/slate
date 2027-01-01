@@ -8,6 +8,7 @@ import 'calendar_task_body.dart';
 import 'command_input.dart';
 import 'terminal_pane.dart';
 import 'task_inline_editor.dart';
+import 'labeled_icon_button.dart';
 
 const _hourHeight = 80.0;
 const _minuteHeight = _hourHeight / 60;
@@ -79,14 +80,16 @@ class _CalendarBlocksState extends State<CalendarBlocks> {
             children: [
               Row(
                 children: [
-                  IconButton(
+                  LabeledIconButton(
+                    label: 'Previous day',
                     onPressed: () => changeDay(-1),
                     icon: const Icon(Icons.chevron_left),
                   ),
                   Expanded(
                     child: Text(dateText(day), textAlign: TextAlign.center),
                   ),
-                  IconButton(
+                  LabeledIconButton(
+                    label: 'Next day',
                     onPressed: () => changeDay(1),
                     icon: const Icon(Icons.chevron_right),
                   ),
@@ -140,10 +143,8 @@ class _DayTimelineState extends State<_DayTimeline> {
     final box = timelineKey.currentContext?.findRenderObject();
     if (box is! RenderBox || !box.hasSize) return null;
     final local = box.globalToLocal(details.offset);
-    final duration = (details.data.blockMinutes ?? details.data.minutes).clamp(
-      1,
-      1440,
-    );
+    final duration = (details.data.blockMinutes ?? details.data.minutes ?? 1)
+        .clamp(1, 1440);
     final lastStart = ((1440 - duration) ~/ 15) * 15;
     final minute = ((local.dy / _minuteHeight / 15).round() * 15).clamp(
       0,
@@ -343,8 +344,8 @@ class _CalendarDraft extends StatelessWidget {
                     ),
                   ),
                 ),
-                IconButton(
-                  tooltip: 'Cancel task',
+                LabeledIconButton(
+                  label: 'Cancel task',
                   onPressed: close,
                   icon: const Icon(Icons.close, size: 16),
                 ),
@@ -436,7 +437,10 @@ List<_PlacedBlock> _placeBlocks(List<Task> tasks) {
 
   for (final task in ordered) {
     final start = task.scheduled!.hour * 60 + task.scheduled!.minute;
-    final duration = (task.blockMinutes ?? task.minutes).clamp(1, 1440 - start);
+    final duration = (task.blockMinutes ?? task.minutes ?? 1).clamp(
+      1,
+      1440 - start,
+    );
     final end = start + duration;
     if (group.isNotEmpty && start >= groupEnd) finishGroup();
     var lane = laneEnds.indexWhere((end) => end <= start);

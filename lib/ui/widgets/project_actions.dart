@@ -1,3 +1,5 @@
+import 'labeled_icon_button.dart';
+
 import 'package:flutter/material.dart';
 
 import '../../state/workspace.dart';
@@ -98,8 +100,8 @@ class _ProjectActionsState extends State<_ProjectActions> {
                   const Text('Project icon'),
                   const SizedBox(width: 12),
                   Builder(
-                    builder: (buttonContext) => IconButton(
-                      tooltip: 'Choose project icon',
+                    builder: (buttonContext) => LabeledIconButton(
+                      label: 'Choose project icon',
                       icon: Icon(
                         projectIcon(icon),
                         color: Color(parseHex(color) ?? 0xffa3be8c),

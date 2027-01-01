@@ -177,7 +177,7 @@ class ProjectLayout extends StatelessWidget {
                         onTap: () => action(t, 'D'),
                       ),
                       DataCell(
-                        Text('${t.minutes}m'),
+                        Text(t.minutes == null ? '—' : '${t.minutes}m'),
                         onTap: () => action(t, 'T'),
                       ),
                     ],

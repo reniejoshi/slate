@@ -286,8 +286,10 @@ class TodoistSync {
           ),
           done: item['checked'] as bool? ?? false,
           minutes: (item['duration'] as Map?)?['unit'] == 'minute'
-              ? (item['duration'] as Map)['amount'] as int? ?? 30
-              : 30,
+              ? (item['duration'] as Map)['amount'] as int?
+              : (item['duration'] as Map?)?['unit'] == 'day'
+              ? ((item['duration'] as Map)['amount'] as int? ?? 0) * 1440
+              : null,
         );
         await workspace.putTask(t);
       }

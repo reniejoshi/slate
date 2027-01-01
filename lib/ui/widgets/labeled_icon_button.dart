@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart';
 
 class LabeledIconButton extends StatelessWidget {
   final String label;
@@ -15,12 +16,22 @@ class LabeledIconButton extends StatelessWidget {
   });
 
   @override
-  Widget build(BuildContext context) => Semantics(
-    label: label,
-    child: IconButton(
-      onPressed: onPressed,
-      visualDensity: visualDensity,
-      icon: ExcludeSemantics(child: icon),
-    ),
-  );
+  Widget build(BuildContext context) {
+    if (defaultTargetPlatform != TargetPlatform.windows) {
+      return IconButton(
+        tooltip: label,
+        onPressed: onPressed,
+        visualDensity: visualDensity,
+        icon: icon,
+      );
+    }
+    return Semantics(
+      label: label,
+      child: IconButton(
+        onPressed: onPressed,
+        visualDensity: visualDensity,
+        icon: ExcludeSemantics(child: icon),
+      ),
+    );
+  }
 }

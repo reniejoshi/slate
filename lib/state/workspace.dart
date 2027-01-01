@@ -333,7 +333,7 @@ class WorkspaceController extends ChangeNotifier {
     DateTime? scheduled,
     bool allDay = false,
     String? priorityId,
-    int minutes = 30,
+    int? minutes,
   }) => putTask(
     Task(
       id: newId(),
@@ -595,7 +595,7 @@ class WorkspaceController extends ChangeNotifier {
       ],
       'Section' => [task.section ?? ''],
       'Labels' => task.labels.isEmpty ? [''] : task.labels,
-      'Estimate' => [task.minutes.toString()],
+      'Estimate' => [if (task.minutes != null) task.minutes.toString() else ''],
       'Milestone' => [task.milestoneId ?? ''],
       _ => <String>[],
     };
@@ -711,7 +711,7 @@ class WorkspaceController extends ChangeNotifier {
       'deadline': [
         task.deadline == null ? '' : dateText(task.deadline!.toLocal()),
       ],
-      'estimate': [task.minutes.toString()],
+      'estimate': [if (task.minutes != null) task.minutes.toString() else ''],
       'milestone': [
         milestones
                     .where((m) => m['id'] == task.milestoneId)
@@ -836,7 +836,8 @@ class WorkspaceController extends ChangeNotifier {
 
 class TaskTimer extends ChangeNotifier {
   final WorkspaceController workspace;
-  TaskTimer(this.workspace) {
+  final Future<int?> Function(Task) requestEstimate;
+  TaskTimer(this.workspace, {required this.requestEstimate}) {
     workspace.addListener(_checkTask);
   }
 
@@ -852,6 +853,7 @@ class TaskTimer extends ChangeNotifier {
   }
 
   int _accumulated = 0;
+  bool _starting = false;
   bool get playing => started != null;
   bool isPlaying(Task t) => task?.id == t.id && playing;
   int get elapsed =>
@@ -860,6 +862,7 @@ class TaskTimer extends ChangeNotifier {
   int get remaining => (task?.minutes ?? 0) * 60 - elapsed;
 
   Future<void> toggle(Task t) async {
+    if (_starting) return;
     final latest = workspace.tasks.where((task) => task.id == t.id).firstOrNull;
     if (latest == null || latest.done) return;
     t = latest;
@@ -868,21 +871,49 @@ class TaskTimer extends ChangeNotifier {
     } else if (playing) {
       pause();
     } else {
-      resume();
+      _starting = true;
+      try {
+        final updated = await _ensureEstimate(t);
+        if (updated == null) return;
+        task = updated;
+        _resume();
+      } finally {
+        _starting = false;
+      }
     }
   }
 
-  Future<void> start(Task t) async {
-    final latest = workspace.tasks.where((task) => task.id == t.id).firstOrNull;
-    if (latest == null || latest.done) return;
-    if (task != null) await stop();
-    task = latest;
-    _lastTaskId = latest.id;
-    _accumulated = 0;
-    resume();
+  Future<Task?> _ensureEstimate(Task t) async {
+    var latest = workspace.tasks.where((task) => task.id == t.id).firstOrNull;
+    if (latest == null || latest.done) return null;
+    if ((latest.minutes ?? 0) > 0) return latest;
+    final minutes = await requestEstimate(latest);
+    if (minutes == null || minutes <= 0) return null;
+    latest = workspace.tasks.where((task) => task.id == t.id).firstOrNull;
+    if (latest == null || latest.done) return null;
+    await workspace.edit(latest, {'minutes': minutes});
+    return workspace.tasks
+        .where((task) => task.id == t.id && !task.done)
+        .firstOrNull;
   }
 
-  void resume() {
+  Future<void> start(Task t) async {
+    if (_starting) return;
+    _starting = true;
+    try {
+      final latest = await _ensureEstimate(t);
+      if (latest == null) return;
+      if (task != null) await stop();
+      task = latest;
+      _lastTaskId = latest.id;
+      _accumulated = 0;
+      _resume();
+    } finally {
+      _starting = false;
+    }
+  }
+
+  void _resume() {
     if (task == null || playing) return;
     started = DateTime.now();
     var previous = remaining;

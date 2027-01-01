@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../../models/task.dart';
+import '../../models/task_duration.dart';
 import '../../models/theme.dart';
 import '../../state/workspace.dart';
 import 'markdown_shortcuts.dart';
@@ -33,7 +34,7 @@ class _TaskInlineEditorState extends State<TaskInlineEditor> {
         : _timeText(original.scheduled!),
   );
   late final estimate = TextEditingController(
-    text: original.minutes.toString(),
+    text: original.minutes?.toString() ?? '',
   );
   final labelInput = TextEditingController();
   final titleFocus = FocusNode();
@@ -75,7 +76,7 @@ class _TaskInlineEditorState extends State<TaskInlineEditor> {
     if (original.projectId != null) visible.add('project');
     if (original.scheduled != null) visible.add('D');
     if (original.deadline != null) visible.add('deadline');
-    if (original.minutes != 30) visible.add('T');
+    if (original.minutes != null) visible.add('T');
     if (original.labels.isNotEmpty) visible.add('L');
     if (original.milestoneId != null) visible.add('milestone');
     final requested = widget.workspace.editingField;
@@ -147,12 +148,11 @@ class _TaskInlineEditorState extends State<TaskInlineEditor> {
         ? null
         : parseDate(deadline.text, DateTime.now());
     final clock = parseTime(time.text);
-    final minutes = int.tryParse(estimate.text.trim());
+    final minutes = parseTaskDuration(estimate.text);
     if (date.text.trim().isNotEmpty && day == null ||
         deadline.text.trim().isNotEmpty && due == null ||
         time.text.trim().isNotEmpty && (clock == null || day == null) ||
-        minutes == null ||
-        minutes <= 0) {
+        estimate.text.trim().isNotEmpty && minutes == null) {
       setState(() => error = 'Check the date, time and estimate fields');
       return;
     }
@@ -433,13 +433,17 @@ class _TaskInlineEditorState extends State<TaskInlineEditor> {
                       if (visible.contains('T'))
                         badge(
                           field: 'T',
-                          label: estimate.text + 'm',
+                          label: parseTaskDuration(estimate.text) == null
+                              ? 'Estimate'
+                              : '${parseTaskDuration(estimate.text)}m',
                           icon: Icons.timer_outlined,
                           color: c['muted'],
                           items: [
-                            inputPanel('T', [input(estimate, 'Minutes')]),
+                            inputPanel('T', [
+                              input(estimate, 'e.g. 25m or 1h'),
+                            ]),
                           ],
-                          remove: () => estimate.text = '30',
+                          remove: estimate.clear,
                         ),
                       if (visible.contains('L') && labels.isEmpty)
                         badge(

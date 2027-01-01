@@ -1,3 +1,5 @@
+import 'labeled_icon_button.dart';
+
 import 'package:flutter/material.dart';
 
 import 'anchored_menu.dart';
@@ -154,8 +156,8 @@ class _HexColorFieldState extends State<HexColorField> {
     decoration: InputDecoration(
       labelText: 'Color hex',
       suffixIcon: Builder(
-        builder: (buttonContext) => IconButton(
-          tooltip: 'Pick color',
+        builder: (buttonContext) => LabeledIconButton(
+          label: 'Pick color',
           icon: Icon(Icons.square, color: Color(current)),
           onPressed: () async {
             final color = await pickHexColor(buttonContext, current);

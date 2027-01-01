@@ -1,3 +1,5 @@
+import 'labeled_icon_button.dart';
+
 import 'package:flutter/material.dart';
 
 import '../../models/task.dart';
@@ -167,8 +169,8 @@ class _CommandInputState extends State<CommandInput> {
                     ),
                   ),
                 ),
-                IconButton(
-                  tooltip: 'Add task',
+                LabeledIconButton(
+                  label: 'Add task',
                   onPressed: submit,
                   icon: Icon(Icons.keyboard_return, color: c['muted']),
                 ),

@@ -3,7 +3,7 @@ import 'task.dart';
 class TaskCapture {
   final String title;
   final String? priorityId, projectId;
-  final int minutes;
+  final int? minutes;
   const TaskCapture(this.title, this.priorityId, this.projectId, this.minutes);
 
   factory TaskCapture.parse(
@@ -47,7 +47,7 @@ class TaskCapture {
       r'(?:^|\s)(?:(\d+)h(?:\s*(\d+)m)?|(\d+)m)(?=\s|$)',
       caseSensitive: false,
     ).firstMatch(title);
-    var minutes = 30;
+    int? minutes;
     if (duration != null) {
       minutes =
           (int.tryParse(duration.group(1) ?? '') ?? 0) * 60 +
@@ -58,7 +58,7 @@ class TaskCapture {
       title.trim().replaceAll(RegExp(r'\s+'), ' '),
       priorityId,
       projectId,
-      minutes > 0 ? minutes : 30,
+      minutes != null && minutes > 0 ? minutes : null,
     );
   }
 }

@@ -1,9 +1,12 @@
 import 'ui/widgets/project_toolbar.dart';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
 import 'ui/widgets/project_actions.dart';
+import 'ui/widgets/duration_prompt.dart';
+import 'ui/widgets/labeled_icon_button.dart';
 
 import 'data/database.dart';
 import 'data/repository.dart';
@@ -34,6 +37,10 @@ class SlateApp extends StatelessWidget {
       final c = SlateColors(workspace.colors);
       final base = ThemeData.dark(useMaterial3: true);
       return MaterialApp(
+        builder: (context, child) => TooltipVisibility(
+          visible: defaultTargetPlatform != TargetPlatform.windows,
+          child: child!,
+        ),
         debugShowCheckedModeBanner: false,
         title: 'Slate',
         theme: base.copyWith(
@@ -85,7 +92,10 @@ class PlannerShell extends StatefulWidget {
 }
 
 class _PlannerShellState extends State<PlannerShell> {
-  late final TaskTimer timer = TaskTimer(widget.workspace);
+  late final TaskTimer timer = TaskTimer(
+    widget.workspace,
+    requestEstimate: (task) => promptForDuration(context, task),
+  );
   WorkspaceController get w => widget.workspace;
 
   @override
@@ -244,8 +254,8 @@ class _PlannerShellState extends State<PlannerShell> {
                       if (!w.sidebar)
                         Align(
                           alignment: Alignment.centerLeft,
-                          child: IconButton(
-                            tooltip: 'Show sidebar',
+                          child: LabeledIconButton(
+                            label: 'Show sidebar',
                             onPressed: w.toggleSidebar,
                             icon: const Icon(
                               Icons.view_sidebar_outlined,
@@ -447,14 +457,12 @@ class _StatusBar extends StatelessWidget {
             if (timer.task != null) ...[
               const SizedBox(width: 8),
               Expanded(
-                child: Tooltip(
-                  message: taskTitle(timer.task!),
-                  child: Text(
-                    taskTitle(timer.task!),
-                    overflow: TextOverflow.ellipsis,
-                    maxLines: 1,
-                    style: TextStyle(color: c['muted'], fontSize: 11),
-                  ),
+                child: Text(
+                  taskTitle(timer.task!),
+                  semanticsLabel: taskTitle(timer.task!),
+                  overflow: TextOverflow.ellipsis,
+                  maxLines: 1,
+                  style: TextStyle(color: c['muted'], fontSize: 11),
                 ),
               ),
             ],

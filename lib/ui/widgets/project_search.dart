@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../models/theme.dart';
 import '../../state/workspace.dart';
 import 'project_view_settings.dart';
+import 'labeled_icon_button.dart';
 
 class ProjectSearch extends StatefulWidget {
   final WorkspaceController workspace;
@@ -154,7 +155,8 @@ class _ProjectSearchState extends State<ProjectSearch> {
                         style: TextStyle(color: colors['muted'], fontSize: 11),
                       ),
                       if (controller.text.isNotEmpty)
-                        IconButton(
+                        LabeledIconButton(
+                          label: 'Clear filter',
                           icon: const Icon(Icons.close, size: 16),
                           visualDensity: VisualDensity.compact,
                           onPressed: () {

@@ -180,11 +180,12 @@ class TaskRow extends StatelessWidget {
                                   style: const TextStyle(fontSize: 11),
                                   onTap: () => action(task, 'deadline'),
                                 ),
-                              _Badge(
-                                '◷ ${task.minutes}m',
-                                c['muted'],
-                                () => action(task, 'T'),
-                              ),
+                              if (task.minutes != null)
+                                _Badge(
+                                  '◷ ${task.minutes}m',
+                                  c['muted'],
+                                  () => action(task, 'T'),
+                                ),
                               if (task.actualSeconds > 0)
                                 _Badge(
                                   'Actual ${task.actualSeconds}s',

@@ -545,6 +545,10 @@ class _StatusBar extends StatelessWidget {
     return '${seconds < 0 ? '-' : ''}$minutes:$remainder';
   }
 
+  String taskTitle(Task task) =>
+      workspace.tasks.where((t) => t.id == task.id).firstOrNull?.title ??
+      task.title;
+
   @override
   Widget build(BuildContext context) {
     final c = context.slate;
@@ -574,12 +578,27 @@ class _StatusBar extends StatelessWidget {
                   style: TextStyle(color: c['accent'], fontSize: 11),
                 ),
               ),
+            if (timer.task != null) ...[
+              const SizedBox(width: 8),
+              Expanded(
+                child: Tooltip(
+                  message: taskTitle(timer.task!),
+                  child: Text(
+                    taskTitle(timer.task!),
+                    overflow: TextOverflow.ellipsis,
+                    maxLines: 1,
+                    style: TextStyle(color: c['muted'], fontSize: 11),
+                  ),
+                ),
+              ),
+            ],
             if (timer.task == null)
               Text(
                 '[TIMER: IDLE]',
                 style: TextStyle(color: c['muted'], fontSize: 10),
               ),
-            const Spacer(),
+            if (timer.task == null) const Spacer(),
+            const SizedBox(width: 12),
             Text(
               '[SYNC: ${workspace.syncState}]',
               style: TextStyle(color: c['accent'], fontSize: 10),

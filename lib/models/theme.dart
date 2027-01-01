@@ -14,6 +14,17 @@ const defaultColors = <String, int>{
 
 const palettes = <String, Map<String, int>>{
   'Chalk Terminal': defaultColors,
+  'Catppuccin Mocha': {
+    'canvas': 0xff1e1e2e,
+    'surface': 0xff181825,
+    'highlight': 0xff313244,
+    'text': 0xffcdd6f4,
+    'muted': 0xffa6adc8,
+    'border': 0xff45475a,
+    'accent': 0xffcba6f7,
+    'today': 0xfff9e2af,
+    'overdue': 0xfff38ba8,
+  },
   'Amber Phosphor': {
     'today': 0xffebcb8b,
     'overdue': 0xffbf616a,

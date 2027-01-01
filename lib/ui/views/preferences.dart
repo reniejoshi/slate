@@ -86,7 +86,7 @@ class PreferencesView extends StatelessWidget {
           const Text('Preferences', style: TextStyle(fontSize: 34)),
           const SizedBox(height: 24),
           TerminalPane(
-            title: 'APPEARANCE',
+            title: 'THEME',
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [

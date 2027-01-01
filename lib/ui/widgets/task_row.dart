@@ -143,26 +143,24 @@ class TaskRow extends StatelessWidget {
                             spacing: 8,
                             runSpacing: 5,
                             children: [
-                              _Badge(
-                                priority == null
-                                    ? '[–] Priority'
-                                    : '[!${priority.name.toUpperCase()}]',
-                                color,
-                                () => action(task, 'P'),
-                              ),
+                              if (priority != null)
+                                _Badge(
+                                  '[!${priority.name.toUpperCase()}]',
+                                  color,
+                                  () => action(task, 'P'),
+                                ),
                               for (final label in task.labels)
                                 _Badge(
                                   '@$label',
                                   c['muted'],
                                   () => action(task, 'L'),
                                 ),
-                              _Badge(
-                                task.scheduled == null
-                                    ? '[D] Date'
-                                    : dateText(task.scheduled!),
-                                c['muted'],
-                                () => action(task, 'D'),
-                              ),
+                              if (task.scheduled != null)
+                                _Badge(
+                                  dateText(task.scheduled!),
+                                  c['muted'],
+                                  () => action(task, 'D'),
+                                ),
                               if (task.deadline != null)
                                 _Badge(
                                   'Due ${dateText(task.deadline!)}',

@@ -76,14 +76,12 @@ class CalendarTaskBody extends StatelessWidget {
                       ),
                     ),
                   ),
-                  if (showPriority)
+                  if (showPriority && priority != null)
                     ConstrainedBox(
                       constraints: const BoxConstraints(maxWidth: 72),
                       child: _Field(
-                        label: priority == null ? '[P]' : '[!${priority.name}]',
-                        color: priority == null
-                            ? colors['muted']
-                            : Color(priority.color),
+                        label: '[!${priority.name}]',
+                        color: Color(priority.color),
                         onTap: () => action(task, 'P'),
                       ),
                     ),
@@ -140,11 +138,12 @@ class _CalendarFields extends StatelessWidget {
       scrollDirection: Axis.horizontal,
       child: Row(
         children: [
-          _Field(
-            label: priority == null ? '[P]' : '[!${priority.name}]',
-            color: priority == null ? colors['muted'] : Color(priority.color),
-            onTap: () => action(task, 'P'),
-          ),
+          if (priority != null)
+            _Field(
+              label: '[!${priority.name}]',
+              color: Color(priority.color),
+              onTap: () => action(task, 'P'),
+            ),
           _Field(
             label: dateText(task.scheduled!),
             color: colors['muted'],

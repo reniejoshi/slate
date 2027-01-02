@@ -1,10 +1,10 @@
 import 'package:flutter/material.dart';
 
+import '../../models/theme.dart';
 import '../../state/workspace.dart';
 import '../views/preferences.dart';
-import '../../models/theme.dart';
-import 'project_search.dart';
 import 'project_icons.dart';
+import 'project_search.dart';
 
 class ProjectToolbar extends StatelessWidget {
   final WorkspaceController workspace;
@@ -184,11 +184,6 @@ class _ViewTab extends StatelessWidget {
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
               child: Row(
                 children: [
-                  Icon(
-                    Icons.view_list_outlined,
-                    size: 16,
-                    color: colors[selected ? 'text' : 'muted'],
-                  ),
                   const SizedBox(width: 7),
                   Text(
                     label,

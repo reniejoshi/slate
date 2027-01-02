@@ -1,26 +1,23 @@
-import 'ui/widgets/project_toolbar.dart';
-
-import 'package:flutter/material.dart';
 import 'package:flutter/foundation.dart';
-import 'package:flutter/services.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
-
-import 'ui/widgets/project_actions.dart';
-import 'ui/widgets/duration_prompt.dart';
-import 'ui/widgets/labeled_icon_button.dart';
+import 'package:flutter/services.dart';
 
 import 'data/database.dart';
 import 'data/repository.dart';
 import 'models/task.dart';
 import 'models/theme.dart';
-import 'state/workspace.dart';
 import 'shortcuts/commands.dart';
-import 'ui/widgets/sidebar.dart';
-
-import 'ui/views/task_view.dart';
-import 'ui/views/preferences.dart';
-import 'ui/views/milestones.dart';
+import 'state/workspace.dart';
 import 'ui/views/log.dart';
+import 'ui/views/milestones.dart';
+import 'ui/views/preferences.dart';
+import 'ui/views/task_view.dart';
+import 'ui/widgets/duration_prompt.dart';
+import 'ui/widgets/labeled_icon_button.dart';
+import 'ui/widgets/project_actions.dart';
+import 'ui/widgets/project_toolbar.dart';
+import 'ui/widgets/sidebar.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -747,7 +744,7 @@ class _PaletteState extends State<_Palette> {
                     Icon(Icons.search, size: 19, color: c['muted']),
                     const SizedBox(width: 10),
                     ConstrainedBox(
-                      constraints: const BoxConstraints(maxWidth: 170),
+                      constraints: BoxConstraints(maxWidth: dialogWidth * 0.45),
                       child: Text(
                         widget.scope,
                         maxLines: 1,
@@ -763,10 +760,18 @@ class _PaletteState extends State<_Palette> {
                         autofocus: true,
                         onChanged: (_) => setState(() => selectedIndex = 0),
                         onSubmitted: (_) => execute(filteredItems),
+                        style: const TextStyle(
+                          fontFamily: 'JetBrains Mono',
+                          fontSize: 11,
+                        ),
                         decoration: const InputDecoration(
                           isDense: true,
                           border: InputBorder.none,
-                          hintText: 'Search pages, projects, and actions',
+                          hintText: 'Search or jump to ...',
+                          hintStyle: TextStyle(
+                            fontFamily: 'JetBrains Mono',
+                            fontSize: 11,
+                          ),
                         ),
                       ),
                     ),
@@ -777,6 +782,14 @@ class _PaletteState extends State<_Palette> {
                           setState(() => selectedIndex = 0);
                           searchFocus.requestFocus();
                         },
+                        style: TextButton.styleFrom(
+                          minimumSize: Size.zero,
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 6,
+                            vertical: 2,
+                          ),
+                          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                        ),
                         child: Text(
                           'Clear  ⌫',
                           style: TextStyle(color: c['muted'], fontSize: 11),
@@ -797,13 +810,6 @@ class _PaletteState extends State<_Palette> {
                     const SizedBox(width: 6),
                     Text(
                       'Type > for commands',
-                      style: TextStyle(color: c['muted'], fontSize: 10),
-                    ),
-                    const Spacer(),
-                    _KeycapHint(label: '?'),
-                    const SizedBox(width: 6),
-                    Text(
-                      'for help',
                       style: TextStyle(color: c['muted'], fontSize: 10),
                     ),
                   ],

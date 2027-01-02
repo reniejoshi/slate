@@ -3,16 +3,16 @@ import 'package:flutter/material.dart';
 import '../../models/task.dart';
 import '../../models/theme.dart';
 import '../../state/workspace.dart';
-import '../widgets/command_input.dart';
-import '../widgets/date_label.dart';
-import '../widgets/quick_task_input.dart';
 import '../widgets/calendar_blocks.dart';
+import '../widgets/command_input.dart';
 import '../widgets/daily_timebar.dart';
+import '../widgets/date_label.dart';
+import '../widgets/project_slice_layout.dart';
+import '../widgets/project_task_capture.dart';
+import '../widgets/quick_task_input.dart';
 import '../widgets/task_drop_zone.dart';
 import '../widgets/task_row.dart';
 import '../widgets/terminal_pane.dart';
-import '../widgets/project_slice_layout.dart';
-import '../widgets/project_task_capture.dart';
 import 'project_layout.dart';
 
 class TaskView extends StatelessWidget {
@@ -128,7 +128,6 @@ class TaskView extends StatelessWidget {
                             Column(
                               crossAxisAlignment: CrossAxisAlignment.stretch,
                               children: [
-                                _ProjectTaskHeading(count: tasks.length),
                                 ProjectLayout(
                                   workspace: workspace,
                                   timer: timer,
@@ -269,7 +268,6 @@ class _ProjectSectionPanes extends StatelessWidget {
   Widget build(BuildContext context) => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
-      _ProjectTaskHeading(count: tasks.length),
       for (final section in sections)
         Padding(
           padding: const EdgeInsets.only(bottom: 16),
@@ -287,24 +285,6 @@ class _ProjectSectionPanes extends StatelessWidget {
       const SizedBox(height: 16),
       if (workspace.quickAdd == null) ProjectTaskCapture(workspace: workspace),
     ],
-  );
-}
-
-class _ProjectTaskHeading extends StatelessWidget {
-  final int count;
-  const _ProjectTaskHeading({required this.count});
-
-  @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.only(bottom: 10),
-    child: Text(
-      'TASKS  $count',
-      style: TextStyle(
-        color: context.slate['muted'],
-        fontSize: 12,
-        fontWeight: FontWeight.w600,
-      ),
-    ),
   );
 }
 
@@ -418,12 +398,6 @@ class _TaskSectionState extends State<_TaskSection> {
         ),
         if (addingHere && !quick!.atTop) QuickTaskInput(workspace: workspace),
       ];
-      if (name.isEmpty && workspace.group == 'None') {
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: children,
-        );
-      }
       if (workspace.selected.startsWith('project:')) {
         if ((candidates.isNotEmpty || addingHere) && !paneExpanded) {
           WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -447,7 +421,7 @@ class _TaskSectionState extends State<_TaskSection> {
                     children: [
                       Expanded(
                         child: Text(
-                          name.toUpperCase(),
+                          name.isEmpty ? 'TASKS' : name.toUpperCase(),
                           style: TextStyle(
                             color: colors['accent'],
                             fontSize: 12,
@@ -455,6 +429,17 @@ class _TaskSectionState extends State<_TaskSection> {
                           ),
                         ),
                       ),
+                      if (name.isEmpty)
+                        Padding(
+                          padding: const EdgeInsets.only(right: 8),
+                          child: Text(
+                            '${tasks.length}',
+                            style: TextStyle(
+                              color: colors['muted'],
+                              fontSize: 11,
+                            ),
+                          ),
+                        ),
                       Icon(
                         paneExpanded ? Icons.expand_less : Icons.expand_more,
                         size: 18,

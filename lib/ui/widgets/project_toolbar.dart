@@ -3,7 +3,6 @@ import 'package:flutter/material.dart';
 import '../../models/theme.dart';
 import '../../state/workspace.dart';
 import '../views/preferences.dart';
-import 'project_icons.dart';
 import 'project_search.dart';
 
 class ProjectToolbar extends StatelessWidget {
@@ -94,27 +93,7 @@ class ProjectToolbar extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(24, 16, 24, 4),
-          child: Row(
-            children: [
-              Icon(
-                projectIcon(project['icon'] as String?),
-                size: 18,
-                color: projectColor,
-              ),
-              const SizedBox(width: 8),
-              Text(
-                project['name'] as String,
-                style: TextStyle(
-                  color: colors['text'],
-                  fontWeight: FontWeight.w600,
-                  fontSize: 15,
-                ),
-              ),
-            ],
-          ),
-        ),
+        Padding(padding: const EdgeInsets.fromLTRB(24, 16, 24, 4)),
         SingleChildScrollView(
           scrollDirection: Axis.horizontal,
           child: Row(

@@ -463,27 +463,30 @@ class _TaskSectionState extends State<_TaskSection> {
           ),
         );
       }
-      return ExpansionTile(
-        controller: expansion,
-        initiallyExpanded: true,
-        tilePadding: EdgeInsets.zero,
-        childrenPadding: EdgeInsets.zero,
-        title: workspace.group == 'Date' && DateTime.tryParse(name) != null
-            ? DateLabel(
-                date: DateTime.parse(name),
-                style: const TextStyle(fontSize: 11),
-              )
-            : Text(
-                name.toUpperCase(),
-                style: TextStyle(
-                  fontSize: 11,
-                  color: context.slate['muted'],
-                  backgroundColor: candidates.isEmpty
-                      ? null
-                      : context.slate['highlight'],
+      return Material(
+        color: context.slate['surface'],
+        child: ExpansionTile(
+          controller: expansion,
+          initiallyExpanded: true,
+          tilePadding: EdgeInsets.zero,
+          childrenPadding: EdgeInsets.zero,
+          title: workspace.group == 'Date' && DateTime.tryParse(name) != null
+              ? DateLabel(
+                  date: DateTime.parse(name),
+                  style: const TextStyle(fontSize: 11),
+                )
+              : Text(
+                  name.toUpperCase(),
+                  style: TextStyle(
+                    fontSize: 11,
+                    color: context.slate['muted'],
+                    backgroundColor: candidates.isEmpty
+                        ? null
+                        : context.slate['highlight'],
+                  ),
                 ),
-              ),
-        children: children,
+          children: children,
+        ),
       );
     },
   );

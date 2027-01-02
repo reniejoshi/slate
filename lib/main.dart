@@ -636,7 +636,7 @@ class _PaletteState extends State<_Palette> {
   final queryController = TextEditingController();
   final searchFocus = FocusNode();
   final listController = ScrollController();
-  final rowKeys = <int, GlobalKey>{};
+  late final paletteRowKeys = <int, GlobalKey>{};
   int selectedIndex = 0;
 
   @override
@@ -666,7 +666,7 @@ class _PaletteState extends State<_Palette> {
         items.length - 1,
       ),
     );
-    final key = rowKeys[selectedIndex];
+    final key = paletteRowKeys[selectedIndex];
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted && key?.currentContext != null) {
         Scrollable.ensureVisible(
@@ -834,7 +834,7 @@ class _PaletteState extends State<_Palette> {
                           ),
                           for (final item in grouped[section]!)
                             _PaletteRow(
-                              key: rowKeys.putIfAbsent(
+                              key: paletteRowKeys.putIfAbsent(
                                 items.indexOf(item),
                                 () => GlobalKey(),
                               ),

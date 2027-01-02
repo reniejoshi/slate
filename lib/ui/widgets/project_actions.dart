@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../models/theme.dart';
 import '../../state/workspace.dart';
 import 'hex_color_field.dart';
 import 'labeled_icon_button.dart';
@@ -28,6 +29,13 @@ class _ProjectActionsState extends State<_ProjectActions> {
   late String color = widget.project?['color'] as String? ?? 'A3BE8C';
   late String icon = widget.project?['icon'] as String? ?? 'folder';
   final form = GlobalKey<FormState>();
+  final iconSearch = TextEditingController();
+
+  @override
+  void dispose() {
+    iconSearch.dispose();
+    super.dispose();
+  }
 
   Future<void> save() async {
     if (!form.currentState!.validate()) return;
@@ -98,21 +106,87 @@ class _ProjectActionsState extends State<_ProjectActions> {
                 children: [
                   const Text('Project icon'),
                   const SizedBox(width: 12),
-                  Builder(
-                    builder: (buttonContext) => LabeledIconButton(
+                  MenuAnchor(
+                    menuChildren: [
+                      Container(
+                        width: 292,
+                        padding: const EdgeInsets.all(8),
+                        decoration: BoxDecoration(
+                          color: context.slate['canvas'],
+                          border: Border.all(color: context.slate['border']),
+                        ),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            TextField(
+                              controller: iconSearch,
+                              onChanged: (_) => setState(() {}),
+                              decoration: const InputDecoration(
+                                isDense: true,
+                                prefixIcon: Icon(Icons.search, size: 16),
+                                hintText: 'Search icons',
+                                border: InputBorder.none,
+                              ),
+                            ),
+                            const SizedBox(height: 6),
+                            SizedBox(
+                              height: 245,
+                              child: GridView.count(
+                                padding: EdgeInsets.zero,
+                                crossAxisCount: 6,
+                                mainAxisSpacing: 4,
+                                crossAxisSpacing: 4,
+                                childAspectRatio: 1.15,
+                                children: [
+                                  for (final entry
+                                      in projectIcons.entries.where(
+                                        (entry) => entry.key.contains(
+                                          iconSearch.text.trim().toLowerCase(),
+                                        ),
+                                      ))
+                                    Tooltip(
+                                      message: entry.key,
+                                      child: InkWell(
+                                        onTap: () {
+                                          setState(() {
+                                            icon = entry.key;
+                                            iconSearch.clear();
+                                          });
+                                          MenuController.maybeOf(context)
+                                              ?.close();
+                                        },
+                                        child: DecoratedBox(
+                                          decoration: BoxDecoration(
+                                            color: icon == entry.key
+                                                ? context.slate['highlight']
+                                                : null,
+                                          ),
+                                          child: Icon(
+                                            entry.value,
+                                            color: Color(
+                                              parseHex(color) ?? 0xffa3be8c,
+                                            ),
+                                            size: 19,
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                ],
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                    builder: (context, controller, _) => LabeledIconButton(
                       label: 'Choose project icon',
                       icon: Icon(
                         projectIcon(icon),
                         color: Color(parseHex(color) ?? 0xffa3be8c),
                       ),
-                      onPressed: () async {
-                        final selected = await pickProjectIcon(
-                          buttonContext,
-                          Color(parseHex(color) ?? 0xffa3be8c),
-                        );
-                        if (selected != null && mounted)
-                          setState(() => icon = selected);
-                      },
+                      onPressed: () => controller.isOpen
+                          ? controller.close()
+                          : controller.open(),
                     ),
                   ),
                 ],

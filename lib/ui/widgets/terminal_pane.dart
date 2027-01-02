@@ -19,36 +19,55 @@ class TerminalPane extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = context.slate;
-    return TerminalOutline(
-      color: c['border'],
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          if (title.isNotEmpty || trailing != null)
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      title.toUpperCase(),
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        color: c['accent'],
-                        fontSize: 12,
-                        fontWeight: FontWeight.w600,
-                        letterSpacing: 1,
+    final hasLegend = title.isNotEmpty || trailing != null;
+    return Stack(
+      clipBehavior: Clip.none,
+      children: [
+        DecoratedBox(
+          decoration: BoxDecoration(
+            color: c['surface'],
+            border: Border.all(color: c['border']),
+          ),
+          child: Padding(
+            padding: EdgeInsets.only(top: hasLegend ? 12 : 0),
+            child: Padding(padding: padding, child: child),
+          ),
+        ),
+        if (hasLegend)
+          Positioned(
+            left: 12,
+            top: -9,
+            child: Container(
+              color: c['canvas'],
+              padding: const EdgeInsets.symmetric(horizontal: 6),
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 480),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (title.isNotEmpty)
+                      Flexible(
+                        child: Text(
+                          title.toUpperCase(),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            color: c['accent'],
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                            letterSpacing: 1,
+                          ),
+                        ),
                       ),
-                    ),
-                  ),
-                  ?trailing,
-                ],
+                    if (title.isNotEmpty && trailing != null)
+                      const SizedBox(width: 8),
+                    ?trailing,
+                  ],
+                ),
               ),
             ),
-          Padding(padding: padding, child: child),
-        ],
-      ),
+          ),
+      ],
     );
   }
 }

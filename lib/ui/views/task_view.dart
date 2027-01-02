@@ -143,7 +143,9 @@ class TaskView extends StatelessWidget {
                             title: name.startsWith('project:')
                                 ? 'TASKS  ${tasks.length}'
                                 : title.toUpperCase(),
-                            trailing: name.startsWith('project:')
+                            trailing:
+                                name.startsWith('project:') ||
+                                    name.startsWith('priority:')
                                 ? null
                                 : Text(
                                     '${tasks.length} TASKS',

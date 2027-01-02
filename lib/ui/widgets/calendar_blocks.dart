@@ -191,9 +191,15 @@ class _CalendarBlocksState extends State<CalendarBlocks> {
         const SizedBox(height: 6),
         TerminalPane(
           title: 'CALENDAR',
-          trailing: dateToolbar,
           child: Column(
             children: [
+              Align(
+                alignment: Alignment.centerRight,
+                child: Padding(
+                  padding: const EdgeInsets.only(bottom: 8),
+                  child: dateToolbar,
+                ),
+              ),
               if (unscheduled.isNotEmpty)
                 _UnscheduledStrip(tasks: unscheduled, taskRow: widget.taskRow),
               if (period != CalendarPeriod.day)

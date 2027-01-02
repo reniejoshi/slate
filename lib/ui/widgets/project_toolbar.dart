@@ -76,17 +76,6 @@ class ProjectToolbar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.slate;
-    final project = workspace.projects.firstWhere(
-      (p) => p['id'] == workspace.selected.substring(8),
-    );
-    final projectColor = Color(
-      0xff000000 |
-          (int.tryParse(
-                (project['color'] as String? ?? '').replaceFirst('#', ''),
-                radix: 16,
-              ) ??
-              0xa3be8c),
-    );
     final views = workspace.views.where(
       (v) => v['projectId'] == workspace.selected.substring(8),
     );
